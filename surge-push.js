@@ -50,7 +50,8 @@
     unlock: store.unlock || [],
     unlockAt: store.unlockAt || null,
     domainRules: [],
-    mitmHostnames: []
+    mitmHostnames: [],
+    recentDomains: []
   };
   try {
     if (typeof $environment !== "undefined") {
@@ -168,6 +169,25 @@
     out.connections.recentProxy = proxy;
     out.connections.recentDirect = direct;
     out.connections.recentReject = reject;
+    // 域名采集：只聚合域名+次数+策略类型，不上传完整 URL/路径/内容，供去广告分析
+    var doms = {};
+    list.forEach(function (req) {
+      if (!req || typeof req !== "object") return;
+      var host = req.host || req.hostname || req.domain || "";
+      if (!host) {
+        var u = String(req.URL || req.url || "");
+        var m = u.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^\/:?#]+)/) || u.match(/^([^\/:?#]+)/);
+        if (m) host = m[1];
+      }
+      host = String(host).toLowerCase().replace(/:\d+$/, "").slice(0, 200);
+      if (!host || host.indexOf(".") < 0) return;
+      var kind = classify(req.policyName || req.policy || req.policy_name);
+      var key = host + "|" + kind;
+      if (!doms[key]) doms[key] = { host: host, count: 0, policy: kind };
+      doms[key].count++;
+    });
+    out.recentDomains = Object.keys(doms).map(function (k) { return doms[k]; })
+      .sort(function (a, b) { return b.count - a.count; }).slice(0, 200);
   });
 
   task("/v1/rules", function (r) {
