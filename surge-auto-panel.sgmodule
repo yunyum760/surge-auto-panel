@@ -1,0 +1,13 @@
+#!name=Surge 自动分流推送
+#!desc=每 3 小时把本机 Surge 状态汇总写入私有仓库 yunyum760/surge-panel-data，Muse「Surge 自动分流」空间定时读取（每天 23:00 另推一次）。导入后在模块参数里填 GitHub 令牌。
+#!category=Script
+#!arguments=token:GitHub令牌
+#!arguments-desc=token 填 GitHub fine-grained 令牌：只授权私有仓库 surge-panel-data，权限 Contents 读写。令牌只保存在你手机的 Surge 里，不要发给别人。
+
+[Script]
+Surge自动分流定时推送 = type=cron,cronexp=0 */3 * * *,timeout=60,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
+Surge自动分流每日推送 = type=cron,cronexp=0 23 * * *,timeout=60,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
+Surge自动分流立即推送 = type=generic,timeout=60,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
+
+[Panel]
+Surge自动分流 = script-name=Surge自动分流立即推送,update-interval=900
