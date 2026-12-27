@@ -1,5 +1,5 @@
 #!name=Surge 自动分流推送
-#!desc=每 3 小时把本机 Surge 状态汇总写入私有仓库 yunyum760/surge-panel-data，Muse「Surge 自动分流」空间定时读取（每天 23:00 另推一次）。导入后在模块参数里填 GitHub 令牌。
+#!desc=每 3 小时把本机 Surge 状态汇总写入私有仓库 yunyum760/surge-panel-data，Muse「Surge 自动分流」空间定时读取（每天 23:00 另推一次）。导入后在模块参数里填 GitHub 令牌。（2026-12-27 域名采集版）
 #!category=Script
 #!arguments=token:GitHub令牌
 #!arguments-desc=token 填 GitHub fine-grained 令牌：只授权私有仓库 surge-panel-data，权限 Contents 读写。令牌只保存在你手机的 Surge 里，不要发给别人。
