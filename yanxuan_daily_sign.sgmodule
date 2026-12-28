@@ -1,12 +1,12 @@
 #!name=网易严选每日签到
-#!desc=抓取严选活动页登录态，每天 9:10 自动签到。首次启用后登录网易严选并打开签到活动页，收到「Cookie 抓取成功」通知即可。需开启 MITM 并信任证书。
+#!desc=抓取严选活动页登录态，每天 22:15 自动签到。首次启用后登录网易严选并打开签到活动页，收到「Cookie 抓取成功」通知即可。需开启 MITM 并信任证书。
 #!author=ddgksf2013
 #!homepage=https://github.com/ddgksf2013/Scripts
 #!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/1f/68/01/1f6801fa-504c-fbe0-c14e-8f46b8245de2/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/100x100bb.jpg
 
 [Script]
 yanxuan-capture = type=http-request,pattern=^https://act\.you\.163\.com/act-attendance/(?:task/list|att/v4/index|att/v3/sign),script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=15
-yanxuan-sign = type=cron,cronexp="10 9 * * *",wake-system=true,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
+yanxuan-sign = type=cron,cronexp="15 22 * * *",wake-system=true,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
 yanxuan-sign-manual = type=generic,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
 
 [MITM]
