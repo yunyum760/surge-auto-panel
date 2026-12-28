@@ -6,7 +6,8 @@
 
 [Script]
 yanxuan-capture = type=http-request,pattern=^https://act\.you\.163\.com/act-attendance/(?:task/list|att/v4/index|att/v3/sign),script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=15
-yanxuan-sign = type=cron,cronexp="10 9 * * *",script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
+yanxuan-sign = type=cron,cronexp="10 9 * * *",wake-system=true,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
+yanxuan-sign-manual = type=generic,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/yanxuan_daily_sign.js,timeout=60
 
 [MITM]
 hostname = %APPEND% act.you.163.com
