@@ -11,6 +11,3 @@ yanxuan-sign-manual = type=generic,script-path=https://raw.githubusercontent.com
 
 [MITM]
 hostname = %APPEND% act.you.163.com
-
-[Panel]
-yanxuan-panel = title="网易严选签到",content="点刷新手动签到，每天 22:15 自动运行",style=info,script-name=yanxuan-sign-manual
