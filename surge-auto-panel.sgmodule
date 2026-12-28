@@ -8,6 +8,3 @@
 Surge自动分流定时推送 = type=cron,cronexp=0 */3 * * *,timeout=60,script-path=https://cdn.jsdelivr.net/gh/yunyum760/surge-auto-panel@main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
 Surge自动分流每日推送 = type=cron,cronexp=0 23 * * *,timeout=60,script-path=https://cdn.jsdelivr.net/gh/yunyum760/surge-auto-panel@main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
 Surge自动分流立即推送 = type=generic,timeout=60,script-path=https://cdn.jsdelivr.net/gh/yunyum760/surge-auto-panel@main/surge-push.js,script-update-interval=3600,argument=|{{{token}}}
-
-[Panel]
-Surge自动分流 = script-name=Surge自动分流立即推送,update-interval=900
