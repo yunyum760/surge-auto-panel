@@ -1,8 +1,9 @@
-// 起点红包广场助手 v3.1（点书自动查包版）
+// 起点红包广场助手 v3.2（打开投票/红包面板自动判定版）
 // 1) 红包广场：可抢包排最前、已抢完沉底、留言标注包龄，新可抢包通知。
 // 2) 每日红包榜：记录榜单书名映射（榜单本身只有昨日发包总点数，无剩余状态）。
-// 3) 点进一本书（推荐票/月票接口触发）时自动补查一次该书红包列表，
-//    直接通知有没有推票包/月票包；打开红包页时也会判定并记入汇总。
+// 3) 打开一本书的投票/红包面板时，App 自己会查该书红包列表，
+//    助手立刻通知有没有推票包/月票包并记入汇总。
+//    注：点进书详情自动补查已实测被服务端以签名错误拒绝（qdsign 绑路径参数），不做。
 // 不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
 const SEEN_KEY = "qidian_rp_seen_v1";
@@ -10,7 +11,7 @@ const SUMMARY_KEY = "qidian_rp_summary_v1";
 const BOOKMAP_KEY = "qidian_rp_bookmap_v1";
 const CHECKED_KEY = "qidian_rp_checked_v1";
 const ATTEMPT_KEY = "qidian_rp_attempt_v1";
-const VERSION = "v3.1";
+const VERSION = "v3.2";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -89,42 +90,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
       map[bookId] = bookName;
       $persistentStore.write(JSON.stringify(map), BOOKMAP_KEY);
     }
-    // 点进一本书自动查包：同一本书 2 分钟内只补查一次，避免连调刷请求
-    const attempts = readJSON(ATTEMPT_KEY, {});
-    const recently = bookId && attempts[bookId] && Date.now() - attempts[bookId] < 30000;
-    if (!bookId || recently || typeof $httpClient === "undefined") { $done({}); }
-    else {
-      attempts[bookId] = Date.now();
-      $persistentStore.write(JSON.stringify(attempts), ATTEMPT_KEY);
-      const queryUrl = "https://magev6.if.qidian.com/argus/api/HongBao/gethongbaolistbybookid" +
-        "?appId=1&bookId=" + bookId + "&chapterId=0&lastHongbaoId=0&pageIndex=1&pageSize=20";
-      let finished = false;
-      const finish = () => { if (!finished) { finished = true; $done({}); } };
-      if (typeof setTimeout !== "undefined") setTimeout(finish, 8000);
-      $httpClient.get({ url: queryUrl, headers: $request.headers || {} }, (error, response, data) => {
-        let parsed = null;
-        try { parsed = JSON.parse(data || ""); } catch (e) { /* 非 JSON */ }
-        if (error || !response || response.status !== 200 || !parsed || parsed.Result !== 0) {
-          const why = error ? "请求失败" : "Result=" + (parsed ? parsed.Result : "?") +
-            (parsed && parsed.Message ? " " + parsed.Message : "") +
-            " status=" + (response ? response.status : "?");
-          const c2 = readJSON(CHECKED_KEY, {});
-          c2[bookId] = { name: bookName, live: 0, total: 0, at: Date.now(),
-            verdict: "自动查包被服务端拒绝（" + why + "），请打开红包页判定" };
-          $persistentStore.write(JSON.stringify(c2), CHECKED_KEY);
-          $notification.post("起点红包助手：" + bookName, "自动查包没查成", why + "。打开这本书的红包页，我仍能立刻判定。");
-          finish();
-          return;
-        }
-        const found = findList(parsed, 0, /^hongbaoid$/i);
-        const { real, live, verdict } = verdictFor(found ? found.list : []);
-        const c2 = readJSON(CHECKED_KEY, {});
-        c2[bookId] = { name: bookName, live: live.length, total: real.length, at: Date.now(), verdict };
-        $persistentStore.write(JSON.stringify(c2), CHECKED_KEY);
-        $notification.post("起点红包助手：" + bookName, verdict, "点书自动查包，已记入汇总。");
-        finish();
-      });
-    }
+    $done({});
   }
 
   else if (/gethongbaolistbybookid/i.test(url)) {
