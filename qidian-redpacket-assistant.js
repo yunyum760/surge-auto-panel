@@ -1,14 +1,15 @@
-// 起点书籍红包助手 v4.5（只做点书查包，有包才提醒）
+// 起点书籍红包助手 v4.6（只做点书查包，有包才提醒，含跨章节提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.5";
+const VERSION = "v4.6";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
 const LASTCHAPTER_KEY = "qidian_book_rp_lastchapter_v1";
+const KNOWN_KEY = "qidian_book_rp_known_v1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -125,9 +126,26 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
         : "没有推票包/月票包，在" + chapter;
     const last = readJSON(LAST_KEY, {});
     const dedupeKey = bookId + ":" + chapterId + ":" + live.length;
-    // 只在有可抢红包时弹窗，没包/已抢完静默
+    // 跨章节提醒：记住每本书哪一章有包，在别的章节打开面板时也提醒
+    const known = readJSON(KNOWN_KEY, {});
+    if (live.length) {
+      known[bookId] = { chapterId: String(packetChapter), chapter,
+        parts: parts.join("、"), at: Date.now() };
+    } else if (known[bookId] && known[bookId].chapterId === String(chapterId)) {
+      delete known[bookId]; // 回到那章确认没包了，清除记录
+    }
+    $persistentStore.write(JSON.stringify(known), KNOWN_KEY);
+    // 只在有可抢红包时弹窗，没包/已抢完静默（跨章节已知包除外）
     if (live.length && (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000)) {
       $notification.post("起点红包：" + bookName, verdict, "");
+    } else if (!live.length && known[bookId] &&
+        known[bookId].chapterId !== String(chapterId) &&
+        Date.now() - known[bookId].at < 86400000 &&
+        (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000)) {
+      $notification.post("起点红包：" + bookName,
+        "本章没包，但这本书在" + known[bookId].chapter + "有" +
+        known[bookId].parts + "（" +
+        ageText(known[bookId].at / 1000) + "发现，可能已被抢）", "");
     }
     $persistentStore.write(JSON.stringify(
       { key: dedupeKey, at: Date.now(), bookName, verdict }), LAST_KEY);
