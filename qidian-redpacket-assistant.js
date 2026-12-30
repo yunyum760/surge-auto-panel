@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4.8（进书自动提醒已知包，有包才提醒）
+// 起点书籍红包助手 v4.9（进书自动提醒已知包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.8";
+const VERSION = "v4.9";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -157,6 +157,42 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   }
 
   else {
+    // 通用已知包检查：响应或 URL 里出现已知有包的 BookId 就提醒
+    {
+      const knownG = readJSON(KNOWN_KEY, {});
+      const knownIds = Object.keys(knownG);
+      if (knownIds.length) {
+        const bids = new Set();
+        const urlBid = (url.match(/[?&]bookId=(\d+)/i) || [])[1];
+        if (urlBid) bids.add(urlBid);
+        const scan = (node, depth) => {
+          if (!node || typeof node !== "object" || depth > 6) return;
+          if (Array.isArray(node)) { node.forEach((it) => scan(it, depth + 1)); return; }
+          Object.entries(node).forEach(([k, v]) => {
+            if (/^bookid$/i.test(k) && (typeof v === "number" || /^\d+$/.test(String(v)))) {
+              bids.add(String(v));
+            }
+            scan(v, depth + 1);
+          });
+        };
+        scan(root, 0);
+        const bookMapG = readJSON(BOOKMAP_KEY, {});
+        const lastG = readJSON(LAST_KEY, {});
+        for (const bid of bids) {
+          if (!knownG[bid]) continue;
+          const dedupeKey = bid + ":known:" + knownG[bid].chapterId;
+          if (Date.now() - knownG[bid].at < 86400000 &&
+              (lastG.key !== dedupeKey || Date.now() - (lastG.at || 0) > 600000)) {
+            $notification.post("起点红包：" + (bookMapG[bid] || ("BookId " + bid)),
+              "这本书在" + knownG[bid].chapter + "有" + knownG[bid].parts +
+              "（" + ageText(knownG[bid].at / 1000) + "发现，可能已被抢）", "");
+            $persistentStore.write(JSON.stringify(
+              { key: dedupeKey, at: Date.now() }), LAST_KEY);
+            break;
+          }
+        }
+      }
+    }
     // 投票面板与章节接口：只收集书名/章节名映射，不弹窗
     const bookMap = readJSON(BOOKMAP_KEY, {});
     const chapterMap = readJSON(CHAPTERMAP_KEY, {});
