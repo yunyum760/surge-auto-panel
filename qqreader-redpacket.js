@@ -1,4 +1,4 @@
-// QQ阅读红包广场提醒 v2.0（自动刷新）
+// QQ阅读红包广场提醒 v2.1（自动刷新+严格检测）
 // 手动刷新广场时记录列表请求（只存手机本地）；之后每3分钟自动重放该请求查新包，有新可抢包弹窗。
 // 不自动抢。凭证只存在手机 Surge 本地存储，不外传、不写日志。
 
@@ -33,6 +33,18 @@ function short(v, len) {
   return s.length > (len || 40) ? s.slice(0, len || 40) + "…" : s;
 }
 
+function sampleFields(obj) {
+  return Object.keys(obj)
+    .filter((k) => !/(token|sign|cookie|uid|uin|userId|avatar|url|secret|key)/i.test(k))
+    .slice(0, 25)
+    .map((k) => {
+      const v = obj[k];
+      const val = (v && typeof v === "object") ? (Array.isArray(v) ? "[数组" + v.length + "]" : "{对象}") : short(v, 30);
+      return k + "=" + val;
+    }).join(", ");
+}
+
+// 返回 {packet} 可抢 / {dead:1} 已抢完 / {unknown:1} 无法确认（不提醒，只记字段校准）
 function looksLikePacket(obj, urlIsSquare) {
   const keys = Object.keys(obj);
   const keyText = keys.join(",");
@@ -40,41 +52,63 @@ function looksLikePacket(obj, urlIsSquare) {
   const id = pick(obj, ["hongbaoId", "hongBaoId", "redPacketId", "redpacketId", "packetId", "hbId", "id"]);
   const book = pick(obj, ["bookName", "BookName", "bookTitle", "title", "name"]);
   const amount = pick(obj, ["totalValue", "totalAmount", "amount", "value", "coin", "coins", "rewardValue", "hongbaoValue", "redPacketValue"]);
-  const remain = pick(obj, ["remainCount", "remainingCount", "leftCount", "surplusCount", "remain", "remaining", "left", "surplus", "availableCount"]);
+  const remain = pick(obj, ["remainCount", "remainingCount", "leftCount", "surplusCount", "remain", "remaining", "left", "surplus", "availableCount", "restCount", "stock", "inventory", "remainAmount", "remainingAmount", "leftAmount", "surplusAmount", "restAmount"]);
   const status = pick(obj, ["status", "Status", "state", "packetStatus", "hongbaoStatus"]);
   const type = pick(obj, ["type", "Type", "packetType", "hongbaoType", "redPacketType"]);
-  const textBlob = [obj.message, obj.hongbaoMessage, obj.redPacketMessage, obj.desc, obj.description, obj.text, obj.conditionText]
-    .filter(Boolean).join(" ");
-
-  // 广场接口里带 id+书名/金额的对象，或任何接口里带红包专属字段的对象
   const candidate = hasPacketKey || (urlIsSquare && id !== undefined && (book !== undefined || amount !== undefined));
   if (!candidate) return null;
-  // 排除明显不是单个红包的汇总/配置对象
   if (id === undefined && !hasPacketKey) return null;
   if (String(id) === "0") return null;
 
-  const remainN = num(remain);
-  const statusText = String(status == null ? "" : status);
-  const deadText = /(已抢完|抢光|已结束|已过期|expired|finished|sold.?out)/i.test(textBlob + " " + statusText);
-  // 起点同类接口 Status=-3 为已抢完；QQ阅读字段未实测，负数状态一律不当可抢
+  const allText = keys.map((k) => (typeof obj[k] === "string" ? obj[k] : "")).join(" ");
+  let dead = /(已抢完|抢光了|已领完|领完了|手慢了|已结束|已过期|已失效|抢完了|没有了|expired|finished|sold.?out|all.?grabbed)/i.test(allText);
+  let alive = /(可抢|可领取|立即领取|去抢|抢红包)/.test(allText);
+  keys.forEach((k) => {
+    const v = obj[k];
+    const n = num(v);
+    if (/(remain|left|surplus|rest|stock|inventory)/i.test(k) && n !== undefined) {
+      if (n <= 0) dead = true; else alive = true;
+    }
+    if (/(isFinish|finished|isEnd|ended|isExpired|expired|isOver|allGrabbed|isGrabbedAll)/i.test(k) && (v === true || n === 1)) dead = true;
+    if (/(canGrab|canReceive|canOpen|grabbable|isAvailable|available)/i.test(k)) {
+      if (v === false || n === 0) dead = true;
+      if (v === true || n === 1) alive = true;
+    }
+  });
+  const total = num(pick(obj, ["totalCount", "count", "totalNum", "packetCount"]));
+  const got = num(pick(obj, ["receivedCount", "grabbedCount", "claimedCount", "receiveCount", "grabCount"]));
+  if (total !== undefined && got !== undefined && total > 0) {
+    if (got >= total) dead = true; else alive = true;
+  }
+  const expire = num(pick(obj, ["expireTime", "expiredTime", "endTime", "deadline"]));
+  if (expire !== undefined && expire > 0) {
+    const ms = expire < 100000000000 ? expire * 1000 : expire;
+    if (ms < Date.now()) dead = true;
+  }
   const statusN = num(status);
-  const dead = deadText || remainN === 0 || (statusN !== undefined && statusN < 0);
-  if (dead) return null;
+  if (statusN !== undefined && statusN < 0) dead = true;
+  if (dead) return { dead: 1, sample: sampleFields(obj) };
+  if (!alive) return { unknown: 1, sample: sampleFields(obj) };
 
   const createTime = pick(obj, ["createTime", "createdAt", "timeOfCreateHongbao", "sendTime", "startTime", "publishTime"]);
   const sender = pick(obj, ["senderName", "userName", "nickName", "authorName", "creatorName"]);
   const uid = id !== undefined
     ? "id:" + String(id)
     : "h:" + [book, amount, createTime, sender].map((x) => String(x || "")).join("|");
-  return { uid, id, book, amount, remain, status, type, createTime, sender, msg: short(textBlob, 60) };
+  return { packet: { uid, id, book, amount, remain, status, type, createTime, sender, msg: short(allText, 60) } };
 }
 
-function collect(node, urlIsSquare, out, depth) {
-  if (!node || typeof node !== "object" || depth > 8 || out.length >= 200) return;
-  if (Array.isArray(node)) { node.forEach((x) => collect(x, urlIsSquare, out, depth + 1)); return; }
-  const p = looksLikePacket(node, urlIsSquare);
-  if (p) out.push(p);
-  Object.values(node).forEach((x) => collect(x, urlIsSquare, out, depth + 1));
+function collect(node, urlIsSquare, out, depth, stats) {
+  if (!node || typeof node !== "object" || depth > 8) return;
+  if (Array.isArray(node)) { node.forEach((x) => collect(x, urlIsSquare, out, depth + 1, stats)); return; }
+  const r = looksLikePacket(node, urlIsSquare);
+  if (r) {
+    if (r.packet && out.length < 200) out.push(r.packet);
+    if (r.dead) stats.dead++;
+    if (r.unknown) stats.unknown++;
+    if (r.unknown && r.sample) stats.sample = r.sample; else if (!stats.sample && (r.sample || r.packet)) stats.sample = r.sample || sampleFields(node);
+  }
+  Object.values(node).forEach((x) => collect(x, urlIsSquare, out, depth + 1, stats));
 }
 
 function describe(p) {
@@ -139,23 +173,24 @@ function parsePackets(url, body) {
   try { data = JSON.parse(body); } catch (e) { return null; }
   const urlIsSquare = /(hongbao|redpacket|red_packet|square|packet)/i.test(url.split("?")[0]);
   const packets = [];
-  collect(data, urlIsSquare, packets, 0);
+  const stats = { dead: 0, unknown: 0, sample: "" };
+  collect(data, urlIsSquare, packets, 0, stats);
   const uniq = [];
   const inResp = {};
   packets.forEach((p) => { if (!inResp[p.uid]) { inResp[p.uid] = 1; uniq.push(p); } });
-  return { data, uniq, urlIsSquare };
+  return { data, uniq, urlIsSquare, stats };
 }
 
 function handleResponse() {
   const url = ($request && $request.url) || "";
   const parsed = parsePackets(url, ($response && $response.body) || "");
   if (!parsed) return;
-  const { data, uniq, urlIsSquare } = parsed;
+  const { data, uniq, urlIsSquare, stats } = parsed;
   if (urlIsSquare || uniq.length) {
     saveTemplate();
     const diag = readJSON(DIAG_KEY, []);
     const topKeys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data).slice(0, 20).join(",") : typeof data;
-    diag.push({ t: Date.now(), path: url.split("?")[0].replace("https://", ""), keys: topKeys, found: uniq.length });
+    diag.push({ t: Date.now(), path: url.split("?")[0].replace("https://", ""), keys: topKeys, found: uniq.length, dead: stats.dead, unknown: stats.unknown, sample: stats.sample });
     while (diag.length > 20) diag.shift();
     writeJSON(DIAG_KEY, diag);
   }
@@ -169,7 +204,7 @@ function autoCheck(manual) {
     $done({});
     return;
   }
-  let i = 0, okCount = 0, totalFound = 0, freshCount = 0;
+  let i = 0, okCount = 0, totalFound = 0, freshCount = 0, deadCount = 0, unknownCount = 0, sample = "";
   const next = () => {
     if (i >= templates.length) {
       const state = readJSON(STATE_KEY, {});
@@ -182,7 +217,7 @@ function autoCheck(manual) {
           $notification.post("QQ阅读红包自动刷新失败", "凭证可能过期或签名失效", "打开QQ阅读红包广场手动刷新一次更新凭证，之后自动恢复。");
         }
       } else if (manual && freshCount === 0) {
-        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", "本次查到可抢包 " + totalFound + " 个，没有新包。每3分钟自动查一次。");
+        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", ("本次可抢包 " + totalFound + " 个，已抢完 " + deadCount + " 个，无法确认 " + unknownCount + " 个（不提醒）。" + (unknownCount && sample ? "\n字段样本截图发我校准: " + sample : "")).slice(0, 900));
       }
       $done({});
       return;
@@ -196,6 +231,8 @@ function autoCheck(manual) {
         if (parsed) {
           okCount++;
           totalFound += parsed.uniq.length;
+          deadCount += parsed.stats.dead; unknownCount += parsed.stats.unknown;
+          if (!sample) sample = parsed.stats.sample;
           if (parsed.uniq.length) freshCount += processPackets(parsed.uniq, "auto").length;
         }
       }
