@@ -1,0 +1,11 @@
+#!name=QQ阅读活动抓取（脱敏）
+#!desc=只记录QQ阅读活动请求的脱敏摘要（路径、参数名、奖品类参数），不记录Cookie/Token/签名。启用后打开周年庆活动页、点一次50元京东E卡抢兑，把通知或脚本日志截图发回。抓完请停用本模块。需开启MITM并信任证书。
+#!author=MiYi
+#!category=抓包工具
+
+[Script]
+QQ阅读活动抓取 = type=http-request, pattern=^https:\/\/[^\/]+\.reader\.qq\.com\/, requires-body=1, max-size=0, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-jd-capture.js, timeout=10
+QQ阅读抓取记录 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-jd-capture.js, timeout=10
+
+[MITM]
+hostname = %APPEND% *.reader.qq.com
