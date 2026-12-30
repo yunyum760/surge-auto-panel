@@ -1,7 +1,7 @@
-// QQ阅读活动请求抓取（脱敏版 v2）
-// 只记录：请求方法、域名+路径、参数名、奖品/活动类参数值、请求头名称。
+// QQ阅读活动请求抓取（脱敏版 v3）
+// 请求模式：只记录方法、域名+路径、参数名、奖品类参数值、请求头名称。
+// 响应模式：只从活动页代码/数据里提取兑换类接口路径和奖品类字段，不记录页面原文。
 // 不记录 Cookie、Token、签名等任何凭证值，日志可以截图分享。
-// 手动运行本脚本（generic）会把最近记录逐条发通知，完整记录在脚本日志。
 
 const STORE_KEY = "qqreader_jd_capture_log_v2";
 const MAX_KEEP = 30;
@@ -29,7 +29,6 @@ function summarizeBody(body, contentType) {
   if (!body) return "";
   const text = typeof body === "string" ? body : "";
   if (!text) return "<非文本body>";
-  // multipart 表单：只取字段名和短值
   if (/multipart\/form-data/i.test(contentType || "") || text.includes("Content-Disposition: form-data")) {
     const pairs = [];
     const re = /Content-Disposition: form-data; name="([^"]+)"\r?\n\r?\n([^\r\n]*)/g;
@@ -52,7 +51,50 @@ function loadLog() {
   try { return JSON.parse($persistentStore.read(STORE_KEY) || "[]"); } catch (e) { return []; }
 }
 
-if (typeof $request !== "undefined" && $request && $request.url) {
+function pushLog(line) {
+  const log = loadLog();
+  log.push(line);
+  while (log.length > MAX_KEEP) log.shift();
+  $persistentStore.write(JSON.stringify(log), STORE_KEY);
+  console.log("[QQ阅读抓取]\n" + line);
+}
+
+// 响应分析：提取兑换类接口路径（去掉 query，防凭证泄露）和奖品类字段
+function analyzeResponse(url, body) {
+  const text = typeof body === "string" ? body : "";
+  if (!text) return;
+  const paths = new Set();
+  const pathRe = /(?:https?:\/\/[A-Za-z0-9.\-]+)?(\/[A-Za-z0-9_\-\/]*(?:exchange|redeem|prize|reward|gift|draw|lottery|blind|pool|claim|receive)[A-Za-z0-9_\-\/]*)/gi;
+  let m;
+  while ((m = pathRe.exec(text)) !== null && paths.size < 25) {
+    const p = m[1].replace(/\/+$/, "");
+    if (p.length > 3 && !/\.(png|jpg|jpeg|gif|css|svg|woff2?)$/i.test(p)) paths.add(p);
+  }
+  const fields = new Set();
+  const fieldRe = /"(prize\w*|gift\w*|reward\w*|goods\w*|pool\w*)"\s*:\s*"?([\w\-]{1,40})"?/gi;
+  while ((m = fieldRe.exec(text)) !== null && fields.size < 25) {
+    if (!/(token|sign|key|secret)/i.test(m[1])) fields.add(`${m[1]}=${m[2]}`);
+  }
+  // 页面引用的 JS 文件名（接口可能在 JS 里，记下文件名方便下一轮定向抓）
+  const jsFiles = new Set();
+  const jsRe = /([A-Za-z0-9_\-\.]+\.js)/g;
+  while ((m = jsRe.exec(text)) !== null && jsFiles.size < 15) jsFiles.add(m[1]);
+
+  const line = [
+    `${new Date().toLocaleTimeString("zh-CN", { hour12: false })} 响应分析 ${url.split("?")[0]}（${text.length}字符）`,
+    paths.size ? `接口路径:\n${[...paths].join("\n")}` : "接口路径: 未找到",
+    fields.size ? `奖品字段: ${[...fields].join(", ")}` : "",
+    jsFiles.size ? `JS文件: ${[...jsFiles].join(", ")}` : "",
+  ].filter(Boolean).join("\n");
+  pushLog(line);
+  $notification.post("QQ阅读抓取：页面接口分析", url.split("?")[0].replace("https://", ""),
+    (paths.size ? [...paths].join("\n") : "未找到兑换类接口路径") + (fields.size ? `\n字段: ${[...fields].join(", ")}` : ""));
+}
+
+if (typeof $response !== "undefined" && $response && typeof $request !== "undefined" && $request && $request.url) {
+  analyzeResponse($request.url, $response.body);
+  $done({});
+} else if (typeof $request !== "undefined" && $request && $request.url) {
   const url = $request.url;
   const noQuery = url.split("?")[0];
   const query = url.includes("?") ? summarizePairs(parsePairs(url.split("?")[1])) : "";
@@ -68,8 +110,6 @@ if (typeof $request !== "undefined" && $request && $request.url) {
     `headers: ${headerNames}`,
   ].filter(Boolean).join("\n");
 
-  const log = loadLog();
-  // 同一请求（方法+路径+参数名）60秒内不重复记、不重复通知
   const fingerprint = `${method} ${noQuery} ${query.replace(/=<\d+字符>/g, "")} ${body.replace(/=<\d+字符>/g, "")}`;
   const now = Date.now();
   const lastSeen = {};
@@ -79,10 +119,7 @@ if (typeof $request !== "undefined" && $request && $request.url) {
   $persistentStore.write(JSON.stringify(lastSeen), STORE_KEY + "_seen");
 
   if (!isDup) {
-    log.push(line);
-    while (log.length > MAX_KEEP) log.shift();
-    $persistentStore.write(JSON.stringify(log), STORE_KEY);
-    console.log("[QQ阅读抓取]\n" + line);
+    pushLog(line);
     if (INTERESTING_PATH.test(noQuery)) {
       const detail = [query ? `query: ${query}` : "", body ? `body: ${body}` : ""].filter(Boolean).join("\n");
       $notification.post("QQ阅读抓取", `${method} ${noQuery.replace("https://", "")}`, detail.slice(0, 500));
@@ -92,7 +129,7 @@ if (typeof $request !== "undefined" && $request && $request.url) {
 } else {
   const log = loadLog();
   if (!log.length) {
-    $notification.post("QQ阅读抓取", "还没有记录", "更新模块后打开QQ阅读活动页、点一次抢兑，再回来运行我。");
+    $notification.post("QQ阅读抓取", "还没有记录", "更新模块后打开QQ阅读活动奖品页刷新一次，再回来运行我。");
   } else {
     console.log("[QQ阅读抓取-全部记录]\n" + log.join("\n———\n"));
     log.slice(-6).forEach((line, i, arr) => {
