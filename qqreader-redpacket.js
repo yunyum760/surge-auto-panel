@@ -1,4 +1,4 @@
-// QQ阅读红包广场提醒 v2.3（自动刷新+严格检测）
+// QQ阅读红包广场提醒 v2.4（自动刷新+严格检测+只报刷新间隔内新包）
 // 手动刷新广场时记录列表请求（只存手机本地）；之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动重放该请求查新包，有新可抢包弹窗。
 // 不自动抢。凭证只存在手机 Surge 本地存储，不外传、不写日志。
 
@@ -31,6 +31,35 @@ function num(v) {
 function short(v, len) {
   const s = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   return s.length > (len || 40) ? s.slice(0, len || 40) + "…" : s;
+}
+
+
+function parsePacketTime(obj) {
+  const raw = pick(obj, ["createTime","createdAt","create_time","created_time","timeOfCreateHongbao","sendTime","publishTime","startTime","hongbaoTime","packetTime","time","date","createDate","publishDate"]);
+  if (raw !== undefined) {
+    const n = num(raw);
+    if (n !== undefined && n > 0) return n < 100000000000 ? n * 1000 : n;
+    const str = String(raw).trim();
+    let m = str.match(/(\d+)\s*(秒|分钟|分|小时|天)前/);
+    if (m) {
+      const unit = { "秒": 1000, "分钟": 60000, "分": 60000, "小时": 3600000, "天": 86400000 }[m[2]];
+      return Date.now() - Number(m[1]) * unit;
+    }
+    if (/刚刚|刚才/.test(str)) return Date.now();
+    const parsed = Date.parse(str.replace(/-/g, "/"));
+    if (!isNaN(parsed)) return parsed;
+  }
+  const ago = pick(obj, ["minutesAgo","minuteAgo","agoMinutes"]);
+  if (ago !== undefined && num(ago) !== undefined) return Date.now() - num(ago) * 60000;
+  const agoSec = pick(obj, ["secondsAgo","secondAgo","agoSeconds","ageSeconds"]);
+  if (agoSec !== undefined && num(agoSec) !== undefined) return Date.now() - num(agoSec) * 1000;
+  return undefined;
+}
+function refreshWindowMs(now) {
+  const d = new Date(now);
+  const mins = d.getHours() * 60 + d.getMinutes();
+  const interval = (mins > 180 && mins <= 690) ? 10 : 5;
+  return (interval + 1) * 60000; // 间隔 + 1分钟宽限，防执行延迟/时钟偏差
 }
 
 function sampleFields(obj) {
@@ -95,7 +124,7 @@ function looksLikePacket(obj, urlIsSquare) {
   const uid = id !== undefined
     ? "id:" + String(id)
     : "h:" + [book, amount, createTime, sender].map((x) => String(x || "")).join("|");
-  return { packet: { uid, id, book, amount, remain, status, type, createTime, sender, msg: short(allText, 60) } };
+  return { packet: { uid, id, book, amount, remain, status, type, createTime, sender, ts: parsePacketTime(obj), msg: short(allText, 60) } };
 }
 
 function collect(node, urlIsSquare, out, depth, stats) {
@@ -118,6 +147,7 @@ function describe(p) {
   if (p.remain !== undefined) parts.push("剩" + p.remain);
   if (p.type !== undefined) parts.push("Type=" + p.type);
   if (p.status !== undefined) parts.push("Status=" + p.status);
+  if (p.ts) parts.push(Math.max(0, Math.round((Date.now() - p.ts) / 60000)) + "分钟前发");
   if (p.msg) parts.push(p.msg);
   return parts.join(" · ") || ("红包 " + p.uid);
 }
@@ -153,18 +183,22 @@ function processPackets(uniq, source) {
   const keys = Object.keys(seen).sort((a, b) => seen[a] - seen[b]);
   while (keys.length > MAX_SEEN) delete seen[keys.shift()];
   writeJSON(SEEN_KEY, seen);
+  const windowMs = refreshWindowMs(now);
+  const inWindow = fresh.filter((p) => p.ts && p.ts <= now + 60000 && now - p.ts <= windowMs);
+  const oldCount = uniq.filter((p) => p.ts && now - p.ts > windowMs).length;
+  const noTimeCount = uniq.filter((p) => !p.ts).length;
   if (isFirstRun && source === "manual" && uniq.length) {
     $notification.post("QQ阅读红包广场提醒已生效",
-      "首次记录 " + uniq.length + " 个可抢包，自动刷新已开启",
-      uniq.slice(0, 5).map(describe).join("\n") + "\n之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动查一次，有新包弹窗。");
-    return fresh;
+      "首次记录，刷新间隔内可抢包 " + inWindow.length + " 个",
+      (inWindow.slice(0, 5).map(describe).join("\n") || "当前没有间隔内的新包，旧包不提醒。") + "\n之后只报刷新间隔内新发的包。");
+    return { notified: inWindow, oldCount, noTimeCount };
   }
-  if (fresh.length) {
-    $notification.post("QQ阅读有新红包可抢 ×" + fresh.length,
+  if (inWindow.length) {
+    $notification.post("QQ阅读有新红包可抢 ×" + inWindow.length,
       source === "auto" ? "自动刷新发现，快回红包广场抢" : "快回红包广场抢",
-      fresh.slice(0, 8).map(describe).join("\n").slice(0, 900));
+      inWindow.slice(0, 8).map(describe).join("\n").slice(0, 900));
   }
-  return fresh;
+  return { notified: inWindow, oldCount, noTimeCount };
 }
 
 function parsePackets(url, body) {
@@ -204,7 +238,7 @@ function autoCheck(manual) {
     $done({});
     return;
   }
-  let i = 0, okCount = 0, totalFound = 0, freshCount = 0, deadCount = 0, unknownCount = 0, sample = "";
+  let i = 0, okCount = 0, totalFound = 0, freshCount = 0, deadCount = 0, unknownCount = 0, oldCount = 0, noTimeCount = 0, sample = "";
   const next = () => {
     if (i >= templates.length) {
       const state = readJSON(STATE_KEY, {});
@@ -217,7 +251,7 @@ function autoCheck(manual) {
           $notification.post("QQ阅读红包自动刷新失败", "凭证可能过期或签名失效", "打开QQ阅读红包广场手动刷新一次更新凭证，之后自动恢复。");
         }
       } else if (manual && freshCount === 0) {
-        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", ("本次可抢包 " + totalFound + " 个，已抢完 " + deadCount + " 个，无法确认 " + unknownCount + " 个（不提醒）。" + (unknownCount && sample ? "\n字段样本截图发我校准: " + sample : "")).slice(0, 900));
+        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", ("本次可抢包 " + totalFound + " 个，间隔内新包 " + freshCount + " 个，旧包 " + oldCount + " 个，无时间字段 " + noTimeCount + " 个，已抢完 " + deadCount + " 个，无法确认 " + unknownCount + " 个（旧包/无时间不提醒）。" + (unknownCount && sample ? "\n字段样本截图发我校准: " + sample : "")).slice(0, 900));
       }
       $done({});
       return;
@@ -233,7 +267,7 @@ function autoCheck(manual) {
           totalFound += parsed.uniq.length;
           deadCount += parsed.stats.dead; unknownCount += parsed.stats.unknown;
           if (!sample) sample = parsed.stats.sample;
-          if (parsed.uniq.length) freshCount += processPackets(parsed.uniq, "auto").length;
+          if (parsed.uniq.length) { const r = processPackets(parsed.uniq, "auto"); freshCount += r.notified.length; oldCount += r.oldCount; noTimeCount += r.noTimeCount; }
         }
       }
       next();
