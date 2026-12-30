@@ -1,13 +1,14 @@
-// 起点书籍红包助手 v4.2（只做点书查包，有包才提醒）
+// 起点书籍红包助手 v4.3（只做点书查包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.2";
+const VERSION = "v4.3";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
+const LASTCHAPTER_KEY = "qidian_book_rp_lastchapter_v1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -38,10 +39,10 @@ function findList(node, depth, keyRe) {
   return null;
 }
 // 递归收集 chapterId -> 章节名 映射，并顺带收集 BookId -> 书名
-function collectMaps(node, depth, chapterMap, bookMap) {
+function collectMaps(node, depth, chapterMap, bookMap, lastChapter) {
   if (!node || typeof node !== "object" || depth > 8) return;
   if (Array.isArray(node)) {
-    node.forEach((it) => collectMaps(it, depth + 1, chapterMap, bookMap));
+    node.forEach((it) => collectMaps(it, depth + 1, chapterMap, bookMap, lastChapter));
     return;
   }
   const cid = node.ChapterId || node.chapterId || node.CChapterId;
@@ -58,7 +59,10 @@ function collectMaps(node, depth, chapterMap, bookMap) {
     });
   }
   if (node.BookId && node.BookName) bookMap[String(node.BookId)] = node.BookName;
-  Object.values(node).forEach((v) => collectMaps(v, depth + 1, chapterMap, bookMap));
+  if (titleVal && node.BookId && lastChapter) {
+    lastChapter[String(node.BookId)] = { title: titleVal, at: Date.now() };
+  }
+  Object.values(node).forEach((v) => collectMaps(v, depth + 1, chapterMap, bookMap, lastChapter));
 }
 function chapterLabel(chapterId, chapterMap) {
   if (!chapterId || chapterId === "0") return "章节未知";
@@ -81,7 +85,8 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     const chapterId = (url.match(/[?&]chapterId=(\d+)/i) || [])[1] || "";
     const bookMap = readJSON(BOOKMAP_KEY, {});
     const chapterMap = readJSON(CHAPTERMAP_KEY, {});
-    collectMaps(root, 0, chapterMap, bookMap);
+    const lastChapter = readJSON(LASTCHAPTER_KEY, {});
+    collectMaps(root, 0, chapterMap, bookMap, lastChapter);
     const bookName = bookMap[bookId] || ("BookId " + bookId);
     const all = findList(root, 0, /^hongbaoid$/i) || [];
     const real = all.filter((o) => Number(o.HongbaoId) > 0);
@@ -91,7 +96,14 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     const other = live.filter((o) => o.Type !== 1 && o.Type !== 2);
     // 包对象自带章节字段时优先用它，否则用请求里的 chapterId
     const packetChapter = (live[0] && (live[0].ChapterId || live[0].chapterId)) || chapterId;
-    const chapter = chapterLabel(packetChapter, chapterMap);
+    let chapter = chapterLabel(packetChapter, chapterMap);
+    if (/未映射/.test(chapter) && lastChapter[bookId] &&
+        Date.now() - lastChapter[bookId].at < 600000) {
+      chapter = chapterLabel("0", {}) === "章节未知"
+        ? lastChapter[bookId].title : lastChapter[bookId].title;
+      const m = chapter.match(/第\s*[0-9一二三四五六七八九十百千零两]+\s*章/);
+      if (m) chapter = m[0].replace(/\s/g, "") + "（" + chapter + "）";
+    }
     const parts = [];
     if (push.length) parts.push("推票包×" + push.length);
     if (month.length) parts.push("月票包×" + month.length);
@@ -112,6 +124,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
       { key: dedupeKey, at: Date.now(), bookName, verdict }), LAST_KEY);
     $persistentStore.write(JSON.stringify(chapterMap), CHAPTERMAP_KEY);
     $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
+    $persistentStore.write(JSON.stringify(lastChapter), LASTCHAPTER_KEY);
     console.log("[起点书籍红包] " + bookName + " " + verdict);
     $done({});
   }
@@ -120,11 +133,13 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     // 投票面板与章节接口：只收集书名/章节名映射，不弹窗
     const bookMap = readJSON(BOOKMAP_KEY, {});
     const chapterMap = readJSON(CHAPTERMAP_KEY, {});
-    const before = JSON.stringify([bookMap, chapterMap]);
-    collectMaps(root, 0, chapterMap, bookMap);
-    if (JSON.stringify([bookMap, chapterMap]) !== before) {
+    const lastChapter = readJSON(LASTCHAPTER_KEY, {});
+    const before = JSON.stringify([bookMap, chapterMap, lastChapter]);
+    collectMaps(root, 0, chapterMap, bookMap, lastChapter);
+    if (JSON.stringify([bookMap, chapterMap, lastChapter]) !== before) {
       $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
       $persistentStore.write(JSON.stringify(chapterMap), CHAPTERMAP_KEY);
+      $persistentStore.write(JSON.stringify(lastChapter), LASTCHAPTER_KEY);
     }
     $done({});
   }
