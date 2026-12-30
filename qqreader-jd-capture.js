@@ -1,4 +1,4 @@
-// QQ阅读活动请求抓取（脱敏版 v3）
+// QQ阅读活动请求抓取（脱敏版 v4）
 // 请求模式：只记录方法、域名+路径、参数名、奖品类参数值、请求头名称。
 // 响应模式：只从活动页代码/数据里提取兑换类接口路径和奖品类字段，不记录页面原文。
 // 不记录 Cookie、Token、签名等任何凭证值，日志可以截图分享。
@@ -79,6 +79,31 @@ function analyzeResponse(url, body) {
   const jsFiles = new Set();
   const jsRe = /([A-Za-z0-9_\-\.]+\.js)/g;
   while ((m = jsRe.exec(text)) !== null && jsFiles.size < 15) jsFiles.add(m[1]);
+
+  // 奖品清单：递归找带 id+名称+state 的对象（prizePage 的 poolReward）
+  const prizes = [];
+  try {
+    const seen = new Set();
+    const walk = (node) => {
+      if (!node || typeof node !== "object" || prizes.length >= 30) return;
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      const name = node.shortName || node.prizeName || node.name;
+      if (node.id != null && name && (node.state != null || node.dayLimit != null || node.totalLimit != null)) {
+        const key = `${node.id}|${name}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          prizes.push(`id=${node.id} ${name} state=${node.state} type=${node.type} 每日=${node.dayLimit} 总量=${node.totalLimit}`);
+        }
+      }
+      Object.values(node).forEach(walk);
+    };
+    walk(JSON.parse(text));
+  } catch (e) { /* 不是 JSON 就跳过 */ }
+  if (prizes.length) {
+    const pline = `${new Date().toLocaleTimeString("zh-CN", { hour12: false })} 奖品清单\n${prizes.join("\n")}`;
+    pushLog(pline);
+    $notification.post("QQ阅读抓取：奖品清单", "找到 id= 对应50元京东卡那行截图发我", prizes.join("\n").slice(0, 900));
+  }
 
   const line = [
     `${new Date().toLocaleTimeString("zh-CN", { hour12: false })} 响应分析 ${url.split("?")[0]}（${text.length}字符）`,
