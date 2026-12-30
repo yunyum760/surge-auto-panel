@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4.9（进书自动提醒已知包，有包才提醒）
+// 起点书籍红包助手 v5.0（进书自动提醒已知包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.9";
+const VERSION = "v5.0";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -157,8 +157,8 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   }
 
   else {
-    // 通用已知包检查：响应或 URL 里出现已知有包的 BookId 就提醒
-    {
+    // 通用已知包检查：只在阅读/投票相关接口触发，避免书架首页误触发
+    if (/chapter|content|read|ticket|hongbao|bookinfo|detail/i.test(url)) {
       const knownG = readJSON(KNOWN_KEY, {});
       const knownIds = Object.keys(knownG);
       if (knownIds.length) {
@@ -180,14 +180,13 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
         const lastG = readJSON(LAST_KEY, {});
         for (const bid of bids) {
           if (!knownG[bid]) continue;
-          const dedupeKey = bid + ":known:" + knownG[bid].chapterId;
           if (Date.now() - knownG[bid].at < 86400000 &&
-              (lastG.key !== dedupeKey || Date.now() - (lastG.at || 0) > 600000)) {
+              Date.now() - (knownG[bid].notifiedAt || 0) > 1800000) {
             $notification.post("起点红包：" + (bookMapG[bid] || ("BookId " + bid)),
               "这本书在" + knownG[bid].chapter + "有" + knownG[bid].parts +
               "（" + ageText(knownG[bid].at / 1000) + "发现，可能已被抢）", "");
-            $persistentStore.write(JSON.stringify(
-              { key: dedupeKey, at: Date.now() }), LAST_KEY);
+            knownG[bid].notifiedAt = Date.now();
+            $persistentStore.write(JSON.stringify(knownG), KNOWN_KEY);
             break;
           }
         }
@@ -203,48 +202,6 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
       $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
       $persistentStore.write(JSON.stringify(chapterMap), CHAPTERMAP_KEY);
       $persistentStore.write(JSON.stringify(lastChapter), LASTCHAPTER_KEY);
-    }
-    // 进书自动提醒：章节/投票接口响应里顺带查跨章节已知包
-    {
-      const known0 = readJSON(KNOWN_KEY, {});
-      const last0 = readJSON(LAST_KEY, {});
-      const candidates = Object.keys(lastChapter).filter(
-        (bid) => Date.now() - lastChapter[bid].at < 60000);
-      for (const bid of candidates) {
-        const dedupeKey = bid + ":known:" + (known0[bid] ? known0[bid].chapterId : "");
-        if (known0[bid] && Date.now() - known0[bid].at < 86400000 &&
-            known0[bid].chapter !== lastChapter[bid].title &&
-            (last0.key !== dedupeKey || Date.now() - (last0.at || 0) > 600000)) {
-          $notification.post("起点红包：" + (bookMap[bid] || ("BookId " + bid)),
-            "这本书在" + known0[bid].chapter + "有" + known0[bid].parts +
-            "（" + ageText(known0[bid].at / 1000) + "发现，可能已被抢）", "");
-          $persistentStore.write(JSON.stringify(
-            { key: dedupeKey, at: Date.now() }), LAST_KEY);
-          break;
-        }
-      }
-    }
-    // 打开投票面板任意页签（推荐票/月票）也做跨章节提醒
-    if (/getmonthticket|GetRecomTicket/i.test(url)) {
-      let bid = (url.match(/[?&]bookId=(\d+)/i) || [])[1] || "";
-      if (!bid) {
-        const found = findList(root, 0, /^bookid$/i);
-        if (found && found.length) bid = String(found[0].BookId || found[0].bookId || "");
-        else if (root.Data && (root.Data.BookId || root.Data.bookId)) {
-          bid = String(root.Data.BookId || root.Data.bookId);
-        }
-      }
-      const known = readJSON(KNOWN_KEY, {});
-      const last = readJSON(LAST_KEY, {});
-      const dedupeKey = bid + ":known:" + (known[bid] ? known[bid].chapterId : "");
-      if (bid && known[bid] && Date.now() - known[bid].at < 86400000 &&
-          (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000)) {
-        $notification.post("起点红包：" + (bookMap[bid] || ("BookId " + bid)),
-          "这本书在" + known[bid].chapter + "有" + known[bid].parts +
-          "（" + ageText(known[bid].at / 1000) + "发现，可能已被抢）", "");
-        $persistentStore.write(JSON.stringify(
-          { key: dedupeKey, at: Date.now() }), LAST_KEY);
-      }
     }
     $done({});
   }
