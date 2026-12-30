@@ -1,0 +1,31 @@
+#!name=QQ阅读激励广告无填充 v1.0
+#!desc=穿山甲 api-access 的 get_ads/settings 返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。
+#!author=MiYi
+
+[General]
+force-http-engine-hosts = %APPEND% api-access.pangolin-sdk-toutiao.com, api-access.pangolin-sdk-toutiao1.com, api-access.pangolin-sdk-toutiao2.com, api-access.pangolin-sdk-toutiao3.com, api-access.pangolin-sdk-toutiao4.com, api-access.pangolin-sdk-toutiao5.com, api-access.pangolin-sdk-toutiao-b.com
+
+[Rule]
+DOMAIN,api-access.pangolin-sdk-toutiao.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao1.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao2.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao3.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao4.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao5.com,DIRECT
+DOMAIN,api-access.pangolin-sdk-toutiao-b.com,DIRECT
+
+[Host]
+api-access.pangolin-sdk-toutiao.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao1.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao2.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao3.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao4.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao5.com = 198.18.0.1
+api-access.pangolin-sdk-toutiao-b.com = 198.18.0.1
+
+[Map Local]
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/settings/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+
+[MITM]
+hostname = %APPEND% api-access.pangolin-sdk-toutiao.com, api-access.pangolin-sdk-toutiao1.com, api-access.pangolin-sdk-toutiao2.com, api-access.pangolin-sdk-toutiao3.com, api-access.pangolin-sdk-toutiao4.com, api-access.pangolin-sdk-toutiao5.com, api-access.pangolin-sdk-toutiao-b.com
