@@ -1,4 +1,4 @@
-// 开屏广告抓取 v1.4（Surge）
+// 开屏广告抓取 v1.5（Surge）
 // 用法：先运行「开屏抓取-开始」记基线 -> 划掉目标 App 后台重开、等开屏播完进首页
 //       -> 运行「开屏抓取-查看结果」，把通知截图发回，据此生成去开屏广告模块。
 // 脱敏：只记域名和路径（去掉 query、长数字/十六进制段打码），不记请求头、Cookie、Token、body。
@@ -153,11 +153,12 @@
       if (p !== "/") byHost[host].paths[p] = (byHost[host].paths[p] || 0) + 1;
     });
     var hosts = Object.keys(byHost).map(function (k) { return byHost[k]; });
-    // v1.4: 同时聚合最近请求里的全部域名，避免重复路径被基线吃掉漏报广告域名
+    // v1.5: 同时聚合最近请求里的全部域名，避免重复路径被基线吃掉漏报广告域名
     var allHost = {};
     list.forEach(function (req) {
       var host = hostOfReq(req);
       if (!host || host.indexOf(".") < 0 || host === "127.0.0.1" || host === "localhost") return;
+      if (host === "script.hub" || host === "raw.githubusercontent.com" || host === "ddgksf2013.top") return;
       if (!allHost[host]) allHost[host] = { host: host, count: 0, paths: {} };
       allHost[host].count++;
       var p = pathOf(req.URL || req.url || "");
