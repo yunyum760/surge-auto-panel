@@ -1,4 +1,4 @@
-// 起点红包广场助手 v3（点书自动查包版）
+// 起点红包广场助手 v3.1（点书自动查包版）
 // 1) 红包广场：可抢包排最前、已抢完沉底、留言标注包龄，新可抢包通知。
 // 2) 每日红包榜：记录榜单书名映射（榜单本身只有昨日发包总点数，无剩余状态）。
 // 3) 点进一本书（推荐票/月票接口触发）时自动补查一次该书红包列表，
@@ -9,6 +9,8 @@ const SEEN_KEY = "qidian_rp_seen_v1";
 const SUMMARY_KEY = "qidian_rp_summary_v1";
 const BOOKMAP_KEY = "qidian_rp_bookmap_v1";
 const CHECKED_KEY = "qidian_rp_checked_v1";
+const ATTEMPT_KEY = "qidian_rp_attempt_v1";
+const VERSION = "v3.1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -88,18 +90,17 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
       $persistentStore.write(JSON.stringify(map), BOOKMAP_KEY);
     }
     // 点进一本书自动查包：同一本书 2 分钟内只补查一次，避免连调刷请求
-    const checked = readJSON(CHECKED_KEY, {});
-    const prev = bookId ? checked[bookId] : null;
-    const recently = prev && Date.now() - prev.at < 120000;
+    const attempts = readJSON(ATTEMPT_KEY, {});
+    const recently = bookId && attempts[bookId] && Date.now() - attempts[bookId] < 30000;
     if (!bookId || recently || typeof $httpClient === "undefined") { $done({}); }
     else {
-      checked[bookId] = { name: bookName, live: 0, total: 0, at: Date.now(), verdict: "自动查包中" };
-      $persistentStore.write(JSON.stringify(checked), CHECKED_KEY);
+      attempts[bookId] = Date.now();
+      $persistentStore.write(JSON.stringify(attempts), ATTEMPT_KEY);
       const queryUrl = "https://magev6.if.qidian.com/argus/api/HongBao/gethongbaolistbybookid" +
         "?appId=1&bookId=" + bookId + "&chapterId=0&lastHongbaoId=0&pageIndex=1&pageSize=20";
       let finished = false;
       const finish = () => { if (!finished) { finished = true; $done({}); } };
-      if (typeof setTimeout !== "undefined") setTimeout(finish, 4000);
+      if (typeof setTimeout !== "undefined") setTimeout(finish, 8000);
       $httpClient.get({ url: queryUrl, headers: $request.headers || {} }, (error, response, data) => {
         let parsed = null;
         try { parsed = JSON.parse(data || ""); } catch (e) { /* 非 JSON */ }
@@ -204,7 +205,7 @@ else if (typeof $argument !== "undefined" && $argument === "reset") {
   $done({});
 }
 else {
-  const lines = [];
+  const lines = ["版本 " + VERSION];
   const s = readJSON(SUMMARY_KEY, null);
   if (s) lines.push(new Date(s.at).toLocaleTimeString("zh-CN", { hour12: false }) + " " + s.summary);
   const checked = readJSON(CHECKED_KEY, {});
