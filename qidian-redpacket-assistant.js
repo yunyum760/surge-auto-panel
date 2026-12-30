@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4.1（只做点书查包）
+// 起点书籍红包助手 v4.2（只做点书查包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.1";
+const VERSION = "v4.2";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -104,7 +104,8 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
         : "没有推票包/月票包，在" + chapter;
     const last = readJSON(LAST_KEY, {});
     const dedupeKey = bookId + ":" + chapterId + ":" + live.length;
-    if (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000) {
+    // 只在有可抢红包时弹窗，没包/已抢完静默
+    if (live.length && (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000)) {
       $notification.post("起点红包：" + bookName, verdict, "");
     }
     $persistentStore.write(JSON.stringify(
