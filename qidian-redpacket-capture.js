@@ -1,4 +1,4 @@
-// 起点红包广场请求抓取（脱敏版 v3）
+// 起点红包广场请求抓取（脱敏版 v4）
 // 目的：确认红包列表/抢红包走哪个接口、参数里有没有签名类字段、响应里红包对象长什么样。
 // 只记录：方法、域名+路径、参数名（红包类参数才记值）、请求头名称、响应 JSON 的字段结构。
 // 不记录 Cookie、Token、签名、QIMEI、用户 ID 等任何凭证/身份值，日志可以截图分享。
@@ -88,7 +88,42 @@ function analyzeResponse(url, body) {
   let root = null;
   try { root = JSON.parse(text); } catch (e) { /* 非 JSON */ }
   if (!root || typeof root !== "object") {
-    pushLog(`${timeNow()} 响应v3 ${path}（${text.length}字符，非JSON）`);
+    pushLog(`${timeNow()} 响应v4 ${path}（${text.length}字符，非JSON）`);
+    return;
+  }
+  // GetSquareV2 列表：紧凑摘要（状态分布+字段名+数值字段），避免通知截断
+  if (/GetSquareV2/i.test(path)) {
+    const list = [];
+    const collect = (node, depth) => {
+      if (!node || typeof node !== "object" || depth > 8) return;
+      if (Array.isArray(node)) { node.forEach((n) => collect(n, depth + 1)); return; }
+      if (Object.keys(node).some((k) => /^hongbaoid$/i.test(k))) list.push(node);
+      Object.values(node).forEach((v) => collect(v, depth + 1));
+    };
+    collect(root, 0);
+    const qtype = (url.match(/[?&]type=(\d+)/) || [])[1] || "?";
+    const dist = (key) => {
+      const m = {};
+      list.forEach((o) => { const v = o[key]; m[v] = (m[v] || 0) + 1; });
+      return Object.entries(m).map(([k, v]) => `${k}:${v}`).join(" ");
+    };
+    const first = list[0] || {};
+    const numeric = Object.entries(first)
+      .filter(([k, v]) => typeof v === "number" && !/(id|time)/i.test(k))
+      .map(([k, v]) => `${k}=${v}`).join(" ");
+    const ages = list.map((o) => o.TimeOfCreateHongbao).filter((t) => typeof t === "number")
+      .map((t) => Math.round((Date.now() - t) / 1000));
+    const line = [
+      `${timeNow()} 列表v4 type=${qtype} 共${list.length}个`,
+      `Status分布: ${dist("Status")}`,
+      `Type分布: ${dist("Type")}`,
+      ages.length ? `最新包年龄: ${Math.min(...ages)}秒 最旧: ${Math.max(...ages)}秒` : "",
+      `字段名: ${Object.keys(first).join(",")}`,
+      `首包数值: ${numeric}`,
+      list.slice(0, 3).map((o) => `${o.BookName || ""} Type=${o.Type} Status=${o.Status}`).join("\n"),
+    ].filter(Boolean).join("\n");
+    pushLog(line);
+    $notification.post("起点红包抓取v4：列表", `type=${qtype} 共${list.length}个`, line.slice(0, 950));
     return;
   }
   const packets = [];
@@ -110,13 +145,13 @@ function analyzeResponse(url, body) {
     if (root[k] != null && typeof root[k] !== "object") resultBits.push(`${k}=${String(root[k]).slice(0, 40)}`);
   });
   const line = [
-    `${timeNow()} 响应v3 ${path}（${text.length}字符）`,
+    `${timeNow()} 响应v4 ${path}（${text.length}字符）`,
     resultBits.length ? `结果: ${resultBits.join(" ")}` : "",
     `结构: ${structure(root, 0).slice(0, 900)}`,
     packets.length ? `红包对象(${packets.length}):\n${packets.join("\n")}` : "红包对象: 未找到",
   ].filter(Boolean).join("\n");
   pushLog(line);
-  $notification.post("起点红包抓取v3：响应", resultBits.join(" "),
+  $notification.post("起点红包抓取v4：响应", resultBits.join(" "),
     (`${path}\n` + (packets.length ? packets.slice(0, 4).join("\n") : `结构: ${structure(root, 0)}`)).slice(0, 950));
 }
 
@@ -154,7 +189,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     pushLog(line);
     if (interesting) {
       const detail = [`${method} ${noQuery.replace("https://magev6.if.qidian.com", "")}`, query ? `query: ${query}` : "", body ? `body: ${body}` : "", `headers: ${headerNames}`].filter(Boolean).join("\n");
-      $notification.post("起点红包抓取v3", method, detail.slice(0, 950));
+      $notification.post("起点红包抓取v4", method, detail.slice(0, 950));
     }
   }
   $done({});
