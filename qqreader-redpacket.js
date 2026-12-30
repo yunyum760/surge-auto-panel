@@ -1,4 +1,4 @@
-// QQ阅读红包广场提醒 v2.4（自动刷新+严格检测+只报刷新间隔内新包）
+// QQ阅读红包广场提醒 v2.5（自动刷新+严格检测+只报刷新间隔内新包）
 // 手动刷新广场时记录列表请求（只存手机本地）；之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动重放该请求查新包，有新可抢包弹窗。
 // 不自动抢。凭证只存在手机 Surge 本地存储，不外传、不写日志。
 
@@ -251,7 +251,8 @@ function autoCheck(manual) {
           $notification.post("QQ阅读红包自动刷新失败", "凭证可能过期或签名失效", "打开QQ阅读红包广场手动刷新一次更新凭证，之后自动恢复。");
         }
       } else if (manual && freshCount === 0) {
-        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", ("本次可抢包 " + totalFound + " 个，间隔内新包 " + freshCount + " 个，旧包 " + oldCount + " 个，无时间字段 " + noTimeCount + " 个，已抢完 " + deadCount + " 个，无法确认 " + unknownCount + " 个（旧包/无时间不提醒）。" + (unknownCount && sample ? "\n字段样本截图发我校准: " + sample : "")).slice(0, 900));
+        const tplPaths = templates.map((t) => t.url.split("?")[0].replace("https://", "")).join("\n");
+        $notification.post("QQ阅读红包广场提醒", "自动刷新正常", ("本次可抢包 " + totalFound + " 个，间隔内新包 " + freshCount + " 个，旧包 " + oldCount + " 个，无时间字段 " + noTimeCount + " 个，已抢完 " + deadCount + " 个，无法确认 " + unknownCount + " 个（旧包/无时间不提醒）。" + "\n已记录接口: " + tplPaths + (unknownCount && sample ? "\n字段样本截图发我校准: " + sample : "")).slice(0, 900));
       }
       $done({});
       return;
