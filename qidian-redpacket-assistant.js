@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4.4（只做点书查包，有包才提醒）
+// 起点书籍红包助手 v4.5（只做点书查包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.4";
+const VERSION = "v4.5";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -91,8 +91,9 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     const all = findList(root, 0, /^hongbaoid$/i) || [];
     const real = all.filter((o) => Number(o.HongbaoId) > 0);
     const live = real.filter((o) => o.Status !== DEAD);
-    const push = live.filter((o) => o.Type === 1);
-    const month = live.filter((o) => o.Type === 2);
+    // 实测校正：Type2=推荐票红包，Type1=月票红包
+    const push = live.filter((o) => o.Type === 2);
+    const month = live.filter((o) => o.Type === 1);
     const other = live.filter((o) => o.Type !== 1 && o.Type !== 2);
     // 包对象自带章节字段时优先用它，否则用请求里的 chapterId
     const packetChapter = (live[0] && (live[0].ChapterId || live[0].chapterId)) || chapterId;
