@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4.3（只做点书查包，有包才提醒）
+// 起点书籍红包助手 v4.4（只做点书查包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4.3";
+const VERSION = "v4.4";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -108,9 +108,17 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     if (push.length) parts.push("推票包×" + push.length);
     if (month.length) parts.push("月票包×" + month.length);
     if (other.length) parts.push("其他包×" + other.length);
+    const rawDist = {};
+    live.forEach((p) => {
+      const k = "Type" + p.Type + "/Status" + p.Status + (p.IsVideo ? "/视频" : "");
+      rawDist[k] = (rawDist[k] || 0) + 1;
+    });
+    const rawText = Object.entries(rawDist)
+      .map(([k, n]) => k + "×" + n).join(" ");
     const verdict = live.length
       ? "有包：" + parts.join("、") + "，在" + chapter +
-        "（最新" + ageText(Math.max(...live.map((o) => o.TimeOfCreateHongbao || 0))) + "）"
+        "（最新" + ageText(Math.max(...live.map((o) => o.TimeOfCreateHongbao || 0))) + "）" +
+        " [" + rawText + "]"
       : real.length
         ? "包都已抢完/失效（共" + real.length + "个），在" + chapter
         : "没有推票包/月票包，在" + chapter;
