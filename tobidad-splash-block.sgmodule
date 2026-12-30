@@ -1,5 +1,5 @@
 #!name=去开屏广告（NGA）
-#!desc=拦截 NGA 开屏广告：ToBid/Sigmob 聚合 SDK 域名 tobidad.cn、tobidad.com（抓包确认 c.tobidad.cn/w/config）+ 腾讯优量汇 gdt.qq.com（开屏「G广告」标识确认，2026-12-30 用户确认加拦）。纯规则、无脚本、无需MITM。若开屏换其他广告源出现，再抓包补规则。
+#!desc=拦截 NGA 开屏广告：ToBid/Sigmob 聚合 SDK 域名 tobidad.cn、tobidad.com（抓包确认 c.tobidad.cn/w/config）+ 腾讯优量汇 gdt.qq.com + 广告素材CDN tagtict.cn（2026-12-30 用户在Surge最近请求里抓到 ad-static-xg.tagtict.cn/ad-material/images 开屏素材确认）。纯规则、无脚本、无需MITM。若开屏换其他广告源出现，再抓包补规则。
 #!author=MiYi
 #!category=去广告
 
@@ -7,3 +7,4 @@
 DOMAIN-SUFFIX,tobidad.cn,REJECT
 DOMAIN-SUFFIX,tobidad.com,REJECT
 DOMAIN-SUFFIX,gdt.qq.com,REJECT
+DOMAIN-SUFFIX,tagtict.cn,REJECT
