@@ -1,15 +1,16 @@
-// 起点书籍红包助手 v5.2（书架与进书都提醒已知包，有包才提醒）
+// 起点书籍红包助手 v5.3（书架与进书都提醒已知包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v5.2";
+const VERSION = "v5.3";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
 const LASTCHAPTER_KEY = "qidian_book_rp_lastchapter_v1";
 const KNOWN_KEY = "qidian_book_rp_known_v1";
+const CURRENT_KEY = "qidian_book_rp_current_v1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -89,6 +90,8 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     const lastChapter = readJSON(LASTCHAPTER_KEY, {});
     collectMaps(root, 0, chapterMap, bookMap, lastChapter);
     const bookName = bookMap[bookId] || ("BookId " + bookId);
+    if (bookId) $persistentStore.write(JSON.stringify(
+      { bookId, at: Date.now() }), CURRENT_KEY);
     const all = findList(root, 0, /^hongbaoid$/i) || [];
     const real = all.filter((o) => Number(o.HongbaoId) > 0);
     const live = real.filter((o) => o.Status !== DEAD);
@@ -131,7 +134,9 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     if (live.length) {
       known[bookId] = { chapterId: String(packetChapter), chapter,
         parts: parts.join("、"), at: Date.now(),
-        notifiedAt: known[bookId] ? known[bookId].notifiedAt : 0 };
+        notifiedAt: known[bookId] &&
+          known[bookId].chapterId === String(packetChapter)
+          ? known[bookId].notifiedAt : 0 };
     } else if (known[bookId] && known[bookId].chapterId === String(chapterId)) {
       delete known[bookId]; // 回到那章确认没包了，清除记录
     }
@@ -167,6 +172,10 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
         const urlBid = (url.match(/[?&]bookId=(\d+)/i) || [])[1];
         // 进书时只认当前书，避免推荐位里其他书误触发；书架页无 bookId 才扫全部
         if (urlBid) bids.add(urlBid);
+        if (!urlBid && /chapter|content|read/i.test(url)) {
+          const cur = readJSON(CURRENT_KEY, {});
+          if (cur.bookId && Date.now() - cur.at < 1800000) bids.add(String(cur.bookId));
+        }
         const scan = (node, depth) => {
           if (urlBid) return;
           if (!node || typeof node !== "object" || depth > 6) return;
@@ -184,7 +193,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
         for (const bid of bids) {
           if (!knownG[bid]) continue;
           if (Date.now() - knownG[bid].at < 86400000 &&
-              Date.now() - (knownG[bid].notifiedAt || 0) > 1800000) {
+              Date.now() - (knownG[bid].notifiedAt || 0) > 180000) {
             $notification.post("起点红包：" + (bookMapG[bid] || ("BookId " + bid)),
               "这本书在" + knownG[bid].chapter + "有" + knownG[bid].parts +
               "（" + ageText(knownG[bid].at / 1000) + "发现，可能已被抢）", "");
