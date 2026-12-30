@@ -4,10 +4,10 @@
 #!category=抓包工具
 
 [Script]
-开屏抓取-开始 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=start, timeout=15
-开屏抓取-查看结果 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=report, timeout=15
-开屏抓取-清空 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=clear, timeout=15
-开屏广告SDK抓取 = type=http-request, pattern=^https:\/\/([^\/]+\.)?(gdt\.qq\.com|pangolin-sdk-toutiao\.com|pangle\.io|byteimg\.com|tanx\.com|alimama\.com|sigmob\.cn|sigmob\.com|mintegral\.com|applovin\.com|unityads\.unity3d\.com|ksad\.cn|tobidad\.cn|tobidad\.com)\/|^https:\/\/(mobads|cpro)\.baidu\.com\/|^https:\/\/ad\.e\.kuaishou\.com\/, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=capture, timeout=10
+开屏抓取-开始 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=start, timeout=15, script-update-interval=60
+开屏抓取-查看结果 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=report, timeout=15, script-update-interval=60
+开屏抓取-清空 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=clear, timeout=15, script-update-interval=60
+开屏广告SDK抓取 = type=http-request, pattern=^https:\/\/([^\/]+\.)?(gdt\.qq\.com|pangolin-sdk-toutiao\.com|pangle\.io|byteimg\.com|tanx\.com|alimama\.com|sigmob\.cn|sigmob\.com|mintegral\.com|applovin\.com|unityads\.unity3d\.com|ksad\.cn|tobidad\.cn|tobidad\.com)\/|^https:\/\/(mobads|cpro)\.baidu\.com\/|^https:\/\/ad\.e\.kuaishou\.com\/, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/splash-ad-capture.js, argument=capture, timeout=10, script-update-interval=60
 
 [MITM]
 hostname = %APPEND% *.gdt.qq.com, *.pangolin-sdk-toutiao.com, *.pangle.io, *.byteimg.com, *.tanx.com, *.alimama.com, mobads.baidu.com, cpro.baidu.com, *.sigmob.cn, *.sigmob.com, *.mintegral.com, *.applovin.com, *.unityads.unity3d.com, ad.e.kuaishou.com, *.ksad.cn, *.tobidad.cn, *.tobidad.com
