@@ -1,17 +1,13 @@
-// 起点红包广场助手 v3.2（打开投票/红包面板自动判定版）
-// 1) 红包广场：可抢包排最前、已抢完沉底、留言标注包龄，新可抢包通知。
-// 2) 每日红包榜：记录榜单书名映射（榜单本身只有昨日发包总点数，无剩余状态）。
-// 3) 打开一本书的投票/红包面板时，App 自己会查该书红包列表，
-//    助手立刻通知有没有推票包/月票包并记入汇总。
-//    注：点进书详情自动补查已实测被服务端以签名错误拒绝（qdsign 绑路径参数），不做。
-// 不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
+// 起点书籍红包助手 v4（只做点书查包）
+// 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
+// 这本书当前章节有没有推票包/月票包、各几个、在第几章。
+// 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
+// 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const SEEN_KEY = "qidian_rp_seen_v1";
-const SUMMARY_KEY = "qidian_rp_summary_v1";
-const BOOKMAP_KEY = "qidian_rp_bookmap_v1";
-const CHECKED_KEY = "qidian_rp_checked_v1";
-const ATTEMPT_KEY = "qidian_rp_attempt_v1";
-const VERSION = "v3.2";
+const VERSION = "v4";
+const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
+const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
+const LAST_KEY = "qidian_book_rp_last_v1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -29,38 +25,39 @@ function findList(node, depth, keyRe) {
   if (!node || typeof node !== "object" || depth > 8) return null;
   if (Array.isArray(node)) {
     if (node.length && node.some((o) => o && typeof o === "object" &&
-        Object.keys(o).some((k) => keyRe.test(k)))) return { list: node };
+        Object.keys(o).some((k) => keyRe.test(k)))) return node;
     for (const it of node) { const f = findList(it, depth + 1, keyRe); if (f) return f; }
     return null;
   }
-  for (const [k, v] of Object.entries(node)) {
+  for (const v of Object.values(node)) {
     if (Array.isArray(v) && v.length && v.some((o) => o && typeof o === "object" &&
-        Object.keys(o).some((kk) => keyRe.test(kk)))) return { parent: node, key: k, list: v };
+        Object.keys(o).some((kk) => keyRe.test(kk)))) return v;
     const f = findList(v, depth + 1, keyRe);
     if (f) return f;
   }
   return null;
 }
-function packetTypeName(t) {
-  return t === 1 ? "推票包" : t === 2 ? "月票包" : "Type" + t + "包";
+// 递归收集 chapterId -> 章节名 映射，并顺带收集 BookId -> 书名
+function collectMaps(node, depth, chapterMap, bookMap) {
+  if (!node || typeof node !== "object" || depth > 8) return;
+  if (Array.isArray(node)) {
+    node.forEach((it) => collectMaps(it, depth + 1, chapterMap, bookMap));
+    return;
+  }
+  const cid = node.ChapterId || node.chapterId || node.CChapterId;
+  const cname = node.ChapterName || node.chapterName || node.ChapterTitle || node.chapterTitle;
+  if (cid && cname && typeof cname === "string") chapterMap[String(cid)] = cname;
+  if (node.BookId && node.BookName) bookMap[String(node.BookId)] = node.BookName;
+  Object.values(node).forEach((v) => collectMaps(v, depth + 1, chapterMap, bookMap));
 }
-function verdictFor(all) {
-  const real = all.filter((o) => Number(o.HongbaoId) > 0);
-  const live = real.filter((o) => o.Status !== DEAD);
-  const byType = {};
-  live.forEach((o) => { byType[o.Type] = (byType[o.Type] || 0) + 1; });
-  const liveText = Object.keys(byType).sort()
-    .map((t) => packetTypeName(Number(t)) + "×" + byType[t]).join("、");
-  const newest = real.length ? ageText(Math.max(...real.map((o) => o.TimeOfCreateHongbao || 0))) : "";
-  const verdict = live.length
-    ? "有包可抢：" + liveText + "（最新" + newest + "）"
-    : real.length
-      ? "发过包但都已抢完/失效（共" + real.length + "个，最新" + newest + "）"
-      : "没有发推票包/月票包（只有占位/视频项）";
-  return { real, live, verdict };
-}
-function squareTypeName(t) {
-  return t === "0" ? "全部包" : t === "1" ? "推票包" : t === "2" ? "月票包" : "type=" + t;
+function chapterLabel(chapterId, chapterMap) {
+  if (!chapterId || chapterId === "0") return "章节未知";
+  const name = chapterMap[String(chapterId)];
+  if (name) {
+    const m = name.match(/第\s*[0-9一二三四五六七八九十百千零两]+\s*章/);
+    return m ? m[0].replace(/\s/g, "") + "（" + name + "）" : name;
+  }
+  return "章节ID " + chapterId + "（未映射到章号）";
 }
 
 if (typeof $response !== "undefined" && $response && typeof $request !== "undefined" && $request && $request.url) {
@@ -69,119 +66,71 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   try { root = JSON.parse($response.body || ""); } catch (e) { /* 非 JSON 放行 */ }
   if (!root || typeof root !== "object") { $done({}); }
 
-  else if (/getHongbaoRankList/i.test(url)) {
-    const found = findList(root, 0, /^bookid$/i);
-    if (found) {
-      const map = readJSON(BOOKMAP_KEY, {});
-      found.list.forEach((o) => { if (o.BookId && o.BookName) map[String(o.BookId)] = o.BookName; });
-      $persistentStore.write(JSON.stringify(map), BOOKMAP_KEY);
-      const date = root.Data && root.Data.Datetime ? root.Data.Datetime : "";
-      console.log("[起点红包助手] 已记录红包榜 " + found.list.length + " 本 " + date);
-    }
-    $done({});
-  }
-
-  else if (/GetRecomTicket|getmonthticket/i.test(url)) {
-    const d = root.Data || {};
-    const bookId = d.BookId ? String(d.BookId) : "";
-    const bookName = d.BookName || "";
-    if (bookId && bookName) {
-      const map = readJSON(BOOKMAP_KEY, {});
-      map[bookId] = bookName;
-      $persistentStore.write(JSON.stringify(map), BOOKMAP_KEY);
-    }
-    $done({});
-  }
-
   else if (/gethongbaolistbybookid/i.test(url)) {
     const bookId = (url.match(/[?&]bookId=(\d+)/i) || [])[1] || "";
-    const map = readJSON(BOOKMAP_KEY, {});
-    const bookName = map[bookId] || ("BookId " + bookId);
-    const found = findList(root, 0, /^hongbaoid$/i);
-    const all = found ? found.list : [];
-    const { real, live, verdict } = verdictFor(all);
-    // 同一本书 15 秒内不重复通知（接口常连调两次）
-    const checked = readJSON(CHECKED_KEY, {});
-    const prev = checked[bookId];
-    checked[bookId] = { name: bookName, live: live.length, total: real.length, at: Date.now(), verdict };
-    $persistentStore.write(JSON.stringify(checked), CHECKED_KEY);
-    if (!prev || Date.now() - prev.at > 15000) {
-      $notification.post("起点红包助手：" + bookName, verdict,
-        "已记入汇总，手动运行「起点红包助手状态」可看查过的书。");
+    const chapterId = (url.match(/[?&]chapterId=(\d+)/i) || [])[1] || "";
+    const bookMap = readJSON(BOOKMAP_KEY, {});
+    const chapterMap = readJSON(CHAPTERMAP_KEY, {});
+    collectMaps(root, 0, chapterMap, bookMap);
+    const bookName = bookMap[bookId] || ("BookId " + bookId);
+    const all = findList(root, 0, /^hongbaoid$/i) || [];
+    const real = all.filter((o) => Number(o.HongbaoId) > 0);
+    const live = real.filter((o) => o.Status !== DEAD);
+    const push = live.filter((o) => o.Type === 1);
+    const month = live.filter((o) => o.Type === 2);
+    const other = live.filter((o) => o.Type !== 1 && o.Type !== 2);
+    // 包对象自带章节字段时优先用它，否则用请求里的 chapterId
+    const packetChapter = (live[0] && (live[0].ChapterId || live[0].chapterId)) || chapterId;
+    const chapter = chapterLabel(packetChapter, chapterMap);
+    const parts = [];
+    if (push.length) parts.push("推票包×" + push.length);
+    if (month.length) parts.push("月票包×" + month.length);
+    if (other.length) parts.push("其他包×" + other.length);
+    const verdict = live.length
+      ? "有包：" + parts.join("、") + "，在" + chapter +
+        "（最新" + ageText(Math.max(...live.map((o) => o.TimeOfCreateHongbao || 0))) + "）"
+      : real.length
+        ? "包都已抢完/失效（共" + real.length + "个），在" + chapter
+        : "没有推票包/月票包，在" + chapter;
+    const last = readJSON(LAST_KEY, {});
+    const dedupeKey = bookId + ":" + chapterId + ":" + live.length;
+    if (last.key !== dedupeKey || Date.now() - (last.at || 0) > 15000) {
+      $notification.post("起点红包：" + bookName, verdict, "");
     }
-    console.log("[起点红包助手] " + bookName + " " + verdict);
+    $persistentStore.write(JSON.stringify(
+      { key: dedupeKey, at: Date.now(), bookName, verdict }), LAST_KEY);
+    $persistentStore.write(JSON.stringify(chapterMap), CHAPTERMAP_KEY);
+    $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
+    console.log("[起点书籍红包] " + bookName + " " + verdict);
     $done({});
   }
 
-  else if (/GetSquareV2/i.test(url)) {
-    const found = findList(root, 0, /^hongbaoid$/i);
-    if (!found) { $done({}); }
-    else {
-      const qtype = (url.match(/[?&]type=(\d+)/) || [])[1] || "?";
-      const typeName = squareTypeName(qtype);
-      const ids = new Set();
-      const list = found.list.filter((o) => {
-        const id = String(o.HongbaoId);
-        if (ids.has(id)) return false;
-        ids.add(id); return true;
-      });
-      const byTime = (a, b) => (b.TimeOfCreateHongbao || 0) - (a.TimeOfCreateHongbao || 0);
-      const grabbable = list.filter((o) => o.Status !== DEAD).sort(byTime);
-      const dead = list.filter((o) => o.Status === DEAD).sort(byTime);
-      list.forEach((o) => {
-        if (typeof o.HongbaoMessage === "string" && o.HongbaoMessage[0] !== "[") {
-          o.HongbaoMessage = "[" + ageText(o.TimeOfCreateHongbao) + "·" +
-            (o.Status === DEAD ? "已抢完" : "可抢?") + "] " + o.HongbaoMessage;
-        }
-      });
-      if (found.parent && found.key) found.parent[found.key] = grabbable.concat(dead);
-      const seen = readJSON(SEEN_KEY, []);
-      const seenSet = new Set(seen);
-      const fresh = grabbable.filter((o) => !seenSet.has(String(o.HongbaoId)));
-      $persistentStore.write(JSON.stringify(
-        [...new Set(seen.concat(list.map((o) => String(o.HongbaoId))))].slice(-300)), SEEN_KEY);
-      const newestAge = list.length ? ageText(Math.max(...list.map((o) => o.TimeOfCreateHongbao || 0))) : "无";
-      const summary = typeName + " 共" + list.length + "个，可抢" + grabbable.length +
-        "个，已抢完" + dead.length + "个，最新包" + newestAge;
-      $persistentStore.write(JSON.stringify({ at: Date.now(), summary }), SUMMARY_KEY);
-      if (fresh.length) {
-        const lines = fresh.slice(0, 5).map((o) =>
-          (o.BookName || "") + " " + ageText(o.TimeOfCreateHongbao) + " Status=" + o.Status +
-          (o.RewardInfo ? " RewardInfo=" + JSON.stringify(o.RewardInfo).slice(0, 120) : ""));
-        $notification.post("起点红包助手：有" + fresh.length + "个新" + typeName,
-          "已排到列表最前，点第一个抢", lines.join("\n"));
-      } else if (!grabbable.length) {
-        const lastKey = SUMMARY_KEY + "_n_" + qtype;
-        const last = Number($persistentStore.read(lastKey) || 0);
-        if (Date.now() - last > 30000) {
-          $persistentStore.write(String(Date.now()), lastKey);
-          $notification.post("起点红包助手", summary, "这一页没有能抢的包。");
-        }
-      }
-      $done({ body: JSON.stringify(root) });
+  else {
+    // 投票面板与章节接口：只收集书名/章节名映射，不弹窗
+    const bookMap = readJSON(BOOKMAP_KEY, {});
+    const chapterMap = readJSON(CHAPTERMAP_KEY, {});
+    const before = JSON.stringify([bookMap, chapterMap]);
+    collectMaps(root, 0, chapterMap, bookMap);
+    if (JSON.stringify([bookMap, chapterMap]) !== before) {
+      $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
+      $persistentStore.write(JSON.stringify(chapterMap), CHAPTERMAP_KEY);
     }
+    $done({});
   }
-
-  else { $done({}); }
 }
 else if (typeof $argument !== "undefined" && $argument === "reset") {
-  $persistentStore.write("[]", SEEN_KEY);
-  $persistentStore.write("{}", CHECKED_KEY);
-  $notification.post("起点红包助手", "已清除已见与查书记录", "");
+  $persistentStore.write("{}", BOOKMAP_KEY);
+  $persistentStore.write("{}", CHAPTERMAP_KEY);
+  $persistentStore.write("{}", LAST_KEY);
+  $notification.post("起点书籍红包助手", "已清除记录", "");
   $done({});
 }
 else {
-  const lines = ["版本 " + VERSION];
-  const s = readJSON(SUMMARY_KEY, null);
-  if (s) lines.push(new Date(s.at).toLocaleTimeString("zh-CN", { hour12: false }) + " " + s.summary);
-  const checked = readJSON(CHECKED_KEY, {});
-  const books = Object.values(checked).sort((a, b) => b.live - a.live || b.at - a.at);
-  if (books.length) {
-    lines.push("查过的书（有包在前）：");
-    books.slice(0, 15).forEach((b) =>
-      lines.push((b.live ? "● " : "○ ") + b.name + "：" + b.verdict));
-  }
-  if (!lines.length) lines.push("还没有记录：进红包广场刷新，或点进榜单的书看红包页。");
-  $notification.post("起点红包助手状态", "", lines.join("\n"));
+  const last = readJSON(LAST_KEY, {});
+  const text = last.bookName
+    ? new Date(last.at).toLocaleTimeString("zh-CN", { hour12: false }) +
+      " 《" + last.bookName + "》" + last.verdict
+    : "还没有查过：点进一本书，打开投票/红包面板。";
+  $notification.post("起点书籍红包助手 " + VERSION, "", text);
   $done({});
 }
