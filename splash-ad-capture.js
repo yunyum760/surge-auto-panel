@@ -1,4 +1,4 @@
-// 开屏广告抓取 v1.3（Surge）
+// 开屏广告抓取 v1.4（Surge）
 // 用法：先运行「开屏抓取-开始」记基线 -> 划掉目标 App 后台重开、等开屏播完进首页
 //       -> 运行「开屏抓取-查看结果」，把通知截图发回，据此生成去开屏广告模块。
 // 脱敏：只记域名和路径（去掉 query、长数字/十六进制段打码），不记请求头、Cookie、Token、body。
@@ -153,6 +153,24 @@
       if (p !== "/") byHost[host].paths[p] = (byHost[host].paths[p] || 0) + 1;
     });
     var hosts = Object.keys(byHost).map(function (k) { return byHost[k]; });
+    // v1.4: 同时聚合最近请求里的全部域名，避免重复路径被基线吃掉漏报广告域名
+    var allHost = {};
+    list.forEach(function (req) {
+      var host = hostOfReq(req);
+      if (!host || host.indexOf(".") < 0 || host === "127.0.0.1" || host === "localhost") return;
+      if (!allHost[host]) allHost[host] = { host: host, count: 0, paths: {} };
+      allHost[host].count++;
+      var p = pathOf(req.URL || req.url || "");
+      if (p !== "/") allHost[host].paths[p] = (allHost[host].paths[p] || 0) + 1;
+    });
+    var allHosts = Object.keys(allHost).map(function (k) { return allHost[k]; });
+    allHosts.forEach(function (h) {
+      h.suspect = AD_RE.test(h.host) || Object.keys(h.paths).some(function (p) { return AD_RE.test(p); });
+    });
+    allHosts.sort(function (a, b) {
+      if (a.suspect !== b.suspect) return a.suspect ? -1 : 1;
+      return b.count - a.count;
+    });
     hosts.forEach(function (h) {
       h.suspect = AD_RE.test(h.host) ||
         Object.keys(h.paths).some(function (p) { return AD_RE.test(p); });
@@ -190,6 +208,10 @@
         (topPath ? " " + topPath : "");
     });
     chunkNotify("新增域名（★=疑似广告）", hostLines);
+    chunkNotify("最近全部域名（★=疑似广告）", allHosts.slice(0, 60).map(function (h) {
+      var topPath = Object.keys(h.paths).sort(function (a, b) { return h.paths[b] - h.paths[a]; })[0];
+      return (h.suspect ? "★" : "·") + " " + h.host + " ×" + h.count + (topPath ? " " + topPath : "");
+    }));
 
     finish("开屏抓取-查看结果",
       "开始 " + since + "，新增域名 " + hosts.length + " 个，SDK命中 " + hits.length + " 条\n" +
