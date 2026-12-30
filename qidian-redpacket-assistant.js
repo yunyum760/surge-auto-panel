@@ -1,7 +1,8 @@
-// 起点红包广场助手 v2（榜单筛选版）
+// 起点红包广场助手 v3（点书自动查包版）
 // 1) 红包广场：可抢包排最前、已抢完沉底、留言标注包龄，新可抢包通知。
 // 2) 每日红包榜：记录榜单书名映射（榜单本身只有昨日发包总点数，无剩余状态）。
-// 3) 点进单本书红包页时，立刻通知这本还有几个真包、类型/状态分布，并记入汇总。
+// 3) 点进一本书（推荐票/月票接口触发）时自动补查一次该书红包列表，
+//    直接通知有没有推票包/月票包；打开红包页时也会判定并记入汇总。
 // 不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
 const SEEN_KEY = "qidian_rp_seen_v1";
@@ -37,6 +38,24 @@ function findList(node, depth, keyRe) {
   }
   return null;
 }
+function packetTypeName(t) {
+  return t === 1 ? "推票包" : t === 2 ? "月票包" : "Type" + t + "包";
+}
+function verdictFor(all) {
+  const real = all.filter((o) => Number(o.HongbaoId) > 0);
+  const live = real.filter((o) => o.Status !== DEAD);
+  const byType = {};
+  live.forEach((o) => { byType[o.Type] = (byType[o.Type] || 0) + 1; });
+  const liveText = Object.keys(byType).sort()
+    .map((t) => packetTypeName(Number(t)) + "×" + byType[t]).join("、");
+  const newest = real.length ? ageText(Math.max(...real.map((o) => o.TimeOfCreateHongbao || 0))) : "";
+  const verdict = live.length
+    ? "有包可抢：" + liveText + "（最新" + newest + "）"
+    : real.length
+      ? "发过包但都已抢完/失效（共" + real.length + "个，最新" + newest + "）"
+      : "没有发推票包/月票包（只有占位/视频项）";
+  return { real, live, verdict };
+}
 function squareTypeName(t) {
   return t === "0" ? "全部包" : t === "1" ? "推票包" : t === "2" ? "月票包" : "type=" + t;
 }
@@ -61,12 +80,50 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
 
   else if (/GetRecomTicket|getmonthticket/i.test(url)) {
     const d = root.Data || {};
-    if (d.BookId && d.BookName) {
+    const bookId = d.BookId ? String(d.BookId) : "";
+    const bookName = d.BookName || "";
+    if (bookId && bookName) {
       const map = readJSON(BOOKMAP_KEY, {});
-      map[String(d.BookId)] = d.BookName;
+      map[bookId] = bookName;
       $persistentStore.write(JSON.stringify(map), BOOKMAP_KEY);
     }
-    $done({});
+    // 点进一本书自动查包：同一本书 2 分钟内只补查一次，避免连调刷请求
+    const checked = readJSON(CHECKED_KEY, {});
+    const prev = bookId ? checked[bookId] : null;
+    const recently = prev && Date.now() - prev.at < 120000;
+    if (!bookId || recently || typeof $httpClient === "undefined") { $done({}); }
+    else {
+      checked[bookId] = { name: bookName, live: 0, total: 0, at: Date.now(), verdict: "自动查包中" };
+      $persistentStore.write(JSON.stringify(checked), CHECKED_KEY);
+      const queryUrl = "https://magev6.if.qidian.com/argus/api/HongBao/gethongbaolistbybookid" +
+        "?appId=1&bookId=" + bookId + "&chapterId=0&lastHongbaoId=0&pageIndex=1&pageSize=20";
+      let finished = false;
+      const finish = () => { if (!finished) { finished = true; $done({}); } };
+      if (typeof setTimeout !== "undefined") setTimeout(finish, 4000);
+      $httpClient.get({ url: queryUrl, headers: $request.headers || {} }, (error, response, data) => {
+        let parsed = null;
+        try { parsed = JSON.parse(data || ""); } catch (e) { /* 非 JSON */ }
+        if (error || !response || response.status !== 200 || !parsed || parsed.Result !== 0) {
+          const why = error ? "请求失败" : "Result=" + (parsed ? parsed.Result : "?") +
+            (parsed && parsed.Message ? " " + parsed.Message : "") +
+            " status=" + (response ? response.status : "?");
+          const c2 = readJSON(CHECKED_KEY, {});
+          c2[bookId] = { name: bookName, live: 0, total: 0, at: Date.now(),
+            verdict: "自动查包被服务端拒绝（" + why + "），请打开红包页判定" };
+          $persistentStore.write(JSON.stringify(c2), CHECKED_KEY);
+          $notification.post("起点红包助手：" + bookName, "自动查包没查成", why + "。打开这本书的红包页，我仍能立刻判定。");
+          finish();
+          return;
+        }
+        const found = findList(parsed, 0, /^hongbaoid$/i);
+        const { real, live, verdict } = verdictFor(found ? found.list : []);
+        const c2 = readJSON(CHECKED_KEY, {});
+        c2[bookId] = { name: bookName, live: live.length, total: real.length, at: Date.now(), verdict };
+        $persistentStore.write(JSON.stringify(c2), CHECKED_KEY);
+        $notification.post("起点红包助手：" + bookName, verdict, "点书自动查包，已记入汇总。");
+        finish();
+      });
+    }
   }
 
   else if (/gethongbaolistbybookid/i.test(url)) {
@@ -75,21 +132,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     const bookName = map[bookId] || ("BookId " + bookId);
     const found = findList(root, 0, /^hongbaoid$/i);
     const all = found ? found.list : [];
-    const real = all.filter((o) => Number(o.HongbaoId) > 0);
-    const live = real.filter((o) => o.Status !== DEAD);
-    // 按 Type/Status 分布汇总，方便确认类型含义
-    const dist = {};
-    real.forEach((o) => {
-      const k = "Type" + o.Type + "/Status" + o.Status;
-      dist[k] = (dist[k] || 0) + 1;
-    });
-    const distText = Object.keys(dist).sort().map((k) => k + "×" + dist[k]).join(" ");
-    const newest = real.length ? ageText(Math.max(...real.map((o) => o.TimeOfCreateHongbao || 0))) : "";
-    const verdict = live.length
-      ? "还有 " + live.length + " 个可能可抢的包（" + distText + "，最新" + newest + "）"
-      : real.length
-        ? "有 " + real.length + " 个包但都已抢完/失效（" + distText + "，最新" + newest + "）"
-        : "现在没有真包（只有占位/视频项）";
+    const { real, live, verdict } = verdictFor(all);
     // 同一本书 15 秒内不重复通知（接口常连调两次）
     const checked = readJSON(CHECKED_KEY, {});
     const prev = checked[bookId];
