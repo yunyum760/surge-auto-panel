@@ -1,4 +1,4 @@
-// QQ阅读红包广场提醒 v2.5（自动刷新+严格检测+只报刷新间隔内新包）
+// QQ阅读红包广场提醒 v2.6（自动刷新+严格检测+只报刷新间隔内新包）
 // 手动刷新广场时记录列表请求（只存手机本地）；之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动重放该请求查新包，有新可抢包弹窗。
 // 不自动抢。凭证只存在手机 Surge 本地存储，不外传、不写日志。
 
@@ -58,7 +58,7 @@ function parsePacketTime(obj) {
 function refreshWindowMs(now) {
   const d = new Date(now);
   const mins = d.getHours() * 60 + d.getMinutes();
-  const interval = (mins > 180 && mins <= 690) ? 10 : 5;
+  const interval = (mins > 180 && mins <= 690) ? 10 : 3;
   return (interval + 1) * 60000; // 间隔 + 1分钟宽限，防执行延迟/时钟偏差
 }
 
