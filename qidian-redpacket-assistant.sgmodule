@@ -1,12 +1,12 @@
 #!name=起点红包广场助手
-#!desc=刷新红包广场时把可能可抢的包排到最前、已抢完的沉底，留言前标注包龄，出现新可抢包时通知。不自动抢包、不绕验证，抢包仍在App里点并过验证。需开启MITM并信任证书。
+#!desc=红包广场可抢包排最前、已抢完沉底、留言标注包龄；每日红包榜点进单本书红包页时，立刻通知这本还有几个真包并记入汇总。不后台轮询、不自动抢包、不绕验证。需开启MITM并信任证书。
 #!author=MiYi
 #!category=起点
 
 [Script]
-起点红包助手 = type=http-response, pattern=^https:\/\/magev6\.if\.qidian\.com\/argus\/api\/HongBao\/GetSquareV2, requires-body=1, max-size=0, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-redpacket-assistant.js, timeout=10
+起点红包助手 = type=http-response, pattern=^https:\/\/magev6\.if\.qidian\.com\/argus\/api\/(HongBao\/(GetSquareV2|getHongbaoRankList|gethongbaolistbybookid)|InterAction\/GetRecomTicket|v2\/interaction\/getmonthticket), requires-body=1, max-size=0, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-redpacket-assistant.js, timeout=10
 起点红包助手状态 = type=generic, argument=status, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-redpacket-assistant.js, timeout=10
-起点红包助手清除已见 = type=generic, argument=reset, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-redpacket-assistant.js, timeout=10
+起点红包助手清除记录 = type=generic, argument=reset, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-redpacket-assistant.js, timeout=10
 
 [MITM]
 hostname = %APPEND% magev6.if.qidian.com
