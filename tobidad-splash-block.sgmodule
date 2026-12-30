@@ -1,0 +1,8 @@
+#!name=去开屏广告（ToBid）
+#!desc=拦截 ToBid/Sigmob 聚合广告 SDK 的配置与广告请求域名 tobidad.cn、tobidad.com（2026-12-30 抓包确认 c.tobidad.cn/w/config）。纯规则、无脚本、无需MITM。若开屏仍在，说明素材缓存或走了其他广告SDK，再抓一次包确认。
+#!author=MiYi
+#!category=去广告
+
+[Rule]
+DOMAIN-SUFFIX,tobidad.cn,REJECT
+DOMAIN-SUFFIX,tobidad.com,REJECT
