@@ -1,4 +1,4 @@
-// 开屏广告抓取 v1.1（Surge）
+// 开屏广告抓取 v1.2（Surge）
 // 用法：先运行「开屏抓取-开始」记基线 -> 划掉目标 App 后台重开、等开屏播完进首页
 //       -> 运行「开屏抓取-查看结果」，把通知截图发回，据此生成去开屏广告模块。
 // 脱敏：只记域名和路径（去掉 query、长数字/十六进制段打码），不记请求头、Cookie、Token、body。
@@ -50,14 +50,14 @@
   }
 
   // 疑似广告域名/路径关键词（只用于排序标注，不直接拦截）
-  var AD_RE = /(^|[.\-_\/])(ad|ads|adx|adv|splash|launch|startup|start|openad|slot|creative|material|banner|interstitial|reward|gdt|pangle|pangolin|csj|tanx|alimama|mobads|cpro|sigmob|mintegral|applovin|unityads|ksad|e\.qq|byteimg|adservice|adview|adsdk|sdkad)([.\-_\/]|$)/i;
+  var AD_RE = /(^|[.\-_\/])(ad|ads|adx|adv|splash|launch|startup|start|openad|slot|creative|material|banner|interstitial|reward|gdt|pangle|pangolin|csj|tanx|alimama|mobads|cpro|sigmob|mintegral|applovin|unityads|ksad|tobid|windmill|e\.qq|byteimg|adservice|adview|adsdk|sdkad)([.\-_\/]|$)/i;
 
   // ---- 路 1：广告 SDK 域名请求命中（http-request）----
   if (mode === "capture") {
     try {
       var url = ($request && $request.url) || "";
       var host = hostOf(url);
-      var SDK_RE = /(^|\.)(gdt\.qq\.com|pangolin-sdk-toutiao\.com|pangle\.io|byteimg\.com|tanx\.com|alimama\.com|sigmob\.cn|sigmob\.com|mintegral\.com|applovin\.com|unityads\.unity3d\.com|ksad\.cn)$|^(mobads|cpro)\.baidu\.com$|^ad\.e\.kuaishou\.com$/;
+      var SDK_RE = /(^|\.)(gdt\.qq\.com|pangolin-sdk-toutiao\.com|pangle\.io|byteimg\.com|tanx\.com|alimama\.com|sigmob\.cn|sigmob\.com|mintegral\.com|applovin\.com|unityads\.unity3d\.com|ksad\.cn|tobidad\.cn|tobidad\.com)$|^(mobads|cpro)\.baidu\.com$|^ad\.e\.kuaishou\.com$/;
       if (host && SDK_RE.test(host)) {
         var s = load();
         var path = pathOf(url);
@@ -146,6 +146,7 @@
       if (baseline[fp] > 0) { baseline[fp]--; return; }
       var host = hostOfReq(req);
       if (!host || host.indexOf(".") < 0) return;
+      if (host === "127.0.0.1" || host === "localhost") return;
       if (!byHost[host]) byHost[host] = { host: host, count: 0, paths: {} };
       byHost[host].count++;
       var p = pathOf(req.URL || req.url || "");
