@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v5.0（进书自动提醒已知包，有包才提醒）
+// 起点书籍红包助手 v5.1（书架与进书都提醒已知包，有包才提醒）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v5.0";
+const VERSION = "v5.1";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -157,8 +157,8 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   }
 
   else {
-    // 通用已知包检查：只在阅读/投票相关接口触发，避免书架首页误触发
-    if (/chapter|content|read|ticket|hongbao|bookinfo|detail/i.test(url)) {
+    // 通用已知包检查：书架/首页/阅读接口都触发，同书半小时只提醒一次
+    {
       const knownG = readJSON(KNOWN_KEY, {});
       const knownIds = Object.keys(knownG);
       if (knownIds.length) {
@@ -187,7 +187,6 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
               "（" + ageText(knownG[bid].at / 1000) + "发现，可能已被抢）", "");
             knownG[bid].notifiedAt = Date.now();
             $persistentStore.write(JSON.stringify(knownG), KNOWN_KEY);
-            break;
           }
         }
       }
