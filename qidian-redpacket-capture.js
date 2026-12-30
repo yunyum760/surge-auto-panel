@@ -1,4 +1,4 @@
-// 起点红包广场请求抓取（脱敏版 v2）
+// 起点红包广场请求抓取（脱敏版 v3）
 // 目的：确认红包列表/抢红包走哪个接口、参数里有没有签名类字段、响应里红包对象长什么样。
 // 只记录：方法、域名+路径、参数名（红包类参数才记值）、请求头名称、响应 JSON 的字段结构。
 // 不记录 Cookie、Token、签名、QIMEI、用户 ID 等任何凭证/身份值，日志可以截图分享。
@@ -88,7 +88,7 @@ function analyzeResponse(url, body) {
   let root = null;
   try { root = JSON.parse(text); } catch (e) { /* 非 JSON */ }
   if (!root || typeof root !== "object") {
-    pushLog(`${timeNow()} 响应v2 ${path}（${text.length}字符，非JSON）`);
+    pushLog(`${timeNow()} 响应v3 ${path}（${text.length}字符，非JSON）`);
     return;
   }
   const packets = [];
@@ -110,18 +110,19 @@ function analyzeResponse(url, body) {
     if (root[k] != null && typeof root[k] !== "object") resultBits.push(`${k}=${String(root[k]).slice(0, 40)}`);
   });
   const line = [
-    `${timeNow()} 响应v2 ${path}（${text.length}字符）`,
+    `${timeNow()} 响应v3 ${path}（${text.length}字符）`,
     resultBits.length ? `结果: ${resultBits.join(" ")}` : "",
     `结构: ${structure(root, 0).slice(0, 900)}`,
     packets.length ? `红包对象(${packets.length}):\n${packets.join("\n")}` : "红包对象: 未找到",
   ].filter(Boolean).join("\n");
   pushLog(line);
-  $notification.post("起点红包抓取v2：响应", resultBits.join(" "),
+  $notification.post("起点红包抓取v3：响应", resultBits.join(" "),
     (`${path}\n` + (packets.length ? packets.slice(0, 4).join("\n") : `结构: ${structure(root, 0)}`)).slice(0, 950));
 }
 
 if (typeof $response !== "undefined" && $response && typeof $request !== "undefined" && $request && $request.url) {
-  if (INTERESTING_PATH.test($request.url.split("?")[0])) analyzeResponse($request.url, $response.body);
+  const rp = $request.url.split("?")[0];
+  if (INTERESTING_PATH.test(rp) && !/reddot/i.test(rp)) analyzeResponse($request.url, $response.body);
   $done({});
 } else if (typeof $request !== "undefined" && $request && $request.url) {
   const url = $request.url;
@@ -132,7 +133,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   const body = summarizeBody($request.body, contentType);
   const headerNames = Object.keys(headers).join(",");
   const method = $request.method || "GET";
-  const interesting = INTERESTING_PATH.test(noQuery);
+  const interesting = INTERESTING_PATH.test(noQuery) && !/reddot/i.test(noQuery);
   // 不相关请求只记一行路径（帮确认红包广场到底走哪个域名/路径），不刷通知
   const line = interesting ? [
     `${timeNow()} ${method} ${noQuery}`,
@@ -153,7 +154,7 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     pushLog(line);
     if (interesting) {
       const detail = [`${method} ${noQuery.replace("https://magev6.if.qidian.com", "")}`, query ? `query: ${query}` : "", body ? `body: ${body}` : "", `headers: ${headerNames}`].filter(Boolean).join("\n");
-      $notification.post("起点红包抓取v2", method, detail.slice(0, 950));
+      $notification.post("起点红包抓取v3", method, detail.slice(0, 950));
     }
   }
   $done({});
