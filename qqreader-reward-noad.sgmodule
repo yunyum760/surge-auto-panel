@@ -1,5 +1,5 @@
-#!name=QQ阅读激励广告无填充 v1.3
-#!desc=穿山甲 get_ads/settings 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。点一次广告后立刻运行脚本「QQ阅读规则定位」，看最近广告请求被谁拦。
+#!name=QQ阅读激励广告无填充 v1.4
+#!desc=穿山甲 get_ads/settings 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。请把本模块拖到模块列表最底部（优先级最高），盖过可莉/番茄小说的 get_ads reject 重写。
 #!author=MiYi
 
 [General]
@@ -50,6 +50,11 @@ v.gdt.qq.com = 198.18.0.1
 ^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/settings/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:sdk|tangram)\.e\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+
+[URL Rewrite]
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/(?:get_ads|settings)/ - reject-dict
+^https://(?:sdk|tangram)\.e\.qq\.com/ - reject-dict
+^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ - reject-dict
 
 [MITM]
 hostname = %APPEND% api-access.pangolin-sdk-toutiao.com, api-access.pangolin-sdk-toutiao1.com, api-access.pangolin-sdk-toutiao2.com, api-access.pangolin-sdk-toutiao3.com, api-access.pangolin-sdk-toutiao4.com, api-access.pangolin-sdk-toutiao5.com, api-access.pangolin-sdk-toutiao-b.com, sdk.e.qq.com, tangram.e.qq.com, sdkreport.e.qq.com, mi.gdt.qq.com, v2mi.gdt.qq.com, v3mi.gdt.qq.com, win.gdt.qq.com, c.gdt.qq.com, a.gdt.qq.com, rpt.gdt.qq.com, v.gdt.qq.com
