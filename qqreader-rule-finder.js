@@ -1,61 +1,65 @@
-// 定位 DOMAIN-KEYWORD pangolin 规则出自哪个模块或主配置。只读，不改任何设置。
-var hits = [];
-var checked = 0;
-var total = 0;
+// QQ阅读激励广告诊断 v2：看最近广告请求被谁拦 + 各模块广告域名拦截规则。只读。
+var KEYWORDS = ["pangolin","e.qq.com","gdt.qq.com","kuaishou","ksad","mobads","sigmob","gromore","anythink","mintegral","applovin","unityads","vungle","chartboost","tobidad","tagtic","adapi","sdkad"];
+function hitKw(s){ s=String(s||"").toLowerCase(); for(var i=0;i<KEYWORDS.length;i++) if(s.indexOf(KEYWORDS[i])>=0) return KEYWORDS[i]; return null; }
+var out = [];
 
-function finish(extra) {
-  var lines = [];
-  if (hits.length) {
-    lines.push("找到 pangolin 规则来源：");
-    hits.forEach(function (h) { lines.push("• " + h); });
-  } else {
-    lines.push("已检查 " + checked + "/" + total + " 个模块和主配置，没找到 pangolin 字样。");
-    lines.push("可能规则在远程 RULE-SET/DOMAIN-SET 里，模块文本只有规则集链接。");
-  }
-  if (extra) lines.push(extra);
-  var text = lines.join("\n");
+function finish(){
+  var text = out.join("\n");
   console.log(text);
-  $notification.post("QQ阅读规则定位", "", text);
+  $notification.post("QQ阅读规则定位", "", text.slice(0,3500));
   $done();
 }
 
-function checkProfile(done) {
-  $httpAPI("GET", "/v1/profiles/current?sensitive=0", {}, function (r) {
-    try {
-      var texts = [];
-      if (r && r.profile) texts.push(["当前配置(合并后)", r.profile]);
-      if (r && r.originalProfile) texts.push(["主配置原文", r.originalProfile]);
-      texts.forEach(function (t) {
-        String(t[1]).split(/\r?\n/).forEach(function (line) {
-          if (/pangolin/i.test(line) && line.length < 300) hits.push(t[0] + "：" + line.trim());
-        });
-      });
-    } catch (e) { console.log("profile check error: " + e); }
+function recent(done){
+  $httpAPI("GET","/v1/requests/recent",{},function(r){
+    var list = (r && (r.requests||r.recent||r.connections)) || [];
+    out.push("== 最近广告相关请求（共"+list.length+"条里筛）==");
+    var n=0;
+    // 列表顺序未知，取最后40条里命中的，逆序展示
+    var cand = list.slice(-80).reverse();
+    cand.forEach(function(req){
+      if(n>=25 || !req) return;
+      var url = String(req.URL||req.url||"");
+      var host = String(req.host||req.hostname||req.domain||"");
+      var policy = String(req.policyName||req.policy||req.policy_name||"");
+      if(!hitKw(url+" "+host) && !/REJECT/i.test(policy)) return;
+      if(!hitKw(url+" "+host)) return;
+      n++;
+      var path = url.replace(/^https?:\/\/[^\/]+/,"").split("?")[0].slice(0,80);
+      var rule = req.ruleName||req.rule||req.matchedRule||"";
+      var status = req.status||req.statusCode||req.state||"";
+      var notes = req.notes||req.note||req.remark||"";
+      if(Array.isArray(notes)) notes = notes.join(";");
+      out.push("• "+(host||url.split("/")[2]||"?")+path+" | "+policy+(rule?" | "+rule:"")+(status?" | "+status:"")+(notes?" | "+String(notes).slice(0,120):""));
+    });
+    if(!n) out.push("（没筛到，先点一次广告再立刻运行本脚本）");
     done();
   });
 }
 
-$httpAPI("GET", "/v1/modules", {}, function (r) {
-  var mods = (r && r.modules) || [];
-  // 跳过本模块自己（文本里有 pangolin 域名）
-  mods = mods.filter(function (m) { return !/QQ阅读激励广告无填充/.test(m.name || ""); });
-  total = mods.length;
-  var i = 0;
-  function next() {
-    if (i >= mods.length) { checkProfile(function () { finish(); }); return; }
-    var m = mods[i++];
-    $httpAPI("GET", "/v1/modules/detail?name=" + encodeURIComponent(m.name), {}, function (d) {
-      checked++;
-      try {
-        var text = (d && d.text) || "";
-        var found = [];
-        text.split(/\r?\n/).forEach(function (line) {
-          if (/pangolin/i.test(line) && line.length < 300) found.push(line.trim());
-        });
-        if (found.length) hits.push(m.name + (m.enabled ? "（启用中）" : "（已停用）") + "：" + found.slice(0, 2).join(" | "));
-      } catch (e) { console.log("module check error " + m.name + ": " + e); }
-      next();
-    });
-  }
-  next();
-});
+function modules(done){
+  $httpAPI("GET","/v1/modules",{},function(r){
+    var mods=((r&&r.modules)||[]).filter(function(m){return !/QQ阅读激励广告无填充/.test(m.name||"");});
+    out.push("== 模块里的广告拦截规则（启用中）==");
+    var i=0, found=0;
+    function next(){
+      if(i>=mods.length){ if(!found) out.push("（无）"); done(); return; }
+      var m=mods[i++];
+      if(!m.enabled){ next(); return; }
+      $httpAPI("GET","/v1/modules/detail?name="+encodeURIComponent(m.name),{},function(d){
+        try{
+          String((d&&d.text)||"").split(/\r?\n/).forEach(function(line){
+            if(line.length>300) return;
+            if(!hitKw(line)) return;
+            if(!/REJECT|reject|pre-matching/.test(line)) return;
+            if(found<40){ out.push("• "+m.name+"："+line.trim().slice(0,160)); found++; }
+          });
+        }catch(e){}
+        next();
+      });
+    }
+    next();
+  });
+}
+
+recent(function(){ modules(finish); });
