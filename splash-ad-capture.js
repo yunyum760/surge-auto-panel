@@ -1,4 +1,4 @@
-// 开屏广告抓取 v1.0（Surge）
+// 开屏广告抓取 v1.1（Surge）
 // 用法：先运行「开屏抓取-开始」记基线 -> 划掉目标 App 后台重开、等开屏播完进首页
 //       -> 运行「开屏抓取-查看结果」，把通知截图发回，据此生成去开屏广告模块。
 // 脱敏：只记域名和路径（去掉 query、长数字/十六进制段打码），不记请求头、Cookie、Token、body。
@@ -23,6 +23,12 @@
   function notify(title, body) {
     try { $notification.post(title, "", body); } catch (e) {}
     console.log(title + "\n" + body);
+  }
+  var isPanel = false;
+  try { isPanel = typeof $input !== "undefined" && $input && $input.purpose === "panel"; } catch (e) {}
+  function finish(title, content) {
+    if (isPanel) $done({ title: title, content: content, style: "info" });
+    else $done();
   }
   function cleanPath(p) {
     return String(p || "/").split("?")[0].slice(0, 120)
@@ -73,7 +79,7 @@
   if (mode === "clear") {
     save({ startedAt: 0, baseline: {}, hits: [] });
     notify("开屏抓取", "记录已清空。");
-    $done();
+    finish("开屏抓取", "记录已清空。");
     return;
   }
 
@@ -119,11 +125,11 @@
         if (fp) baseline[fp] = (baseline[fp] || 0) + 1;
       });
       save({ startedAt: Date.now(), baseline: baseline, hits: [] });
-      notify("开屏抓取已开始",
-        "基线 " + list.length + " 条已记录（" + fmtTime(Date.now()) + "）。\n" +
+      var msg = "基线 " + list.length + " 条已记录（" + fmtTime(Date.now()) + "）。\n" +
         "现在划掉目标 App 后台，重新打开，等开屏广告播完进首页，\n" +
-        "然后运行「开屏抓取-查看结果」。期间别打开其他 App。");
-      $done();
+        "然后点「开屏抓取-查看结果」面板的刷新。期间别打开其他 App。";
+      notify("开屏抓取已开始", msg);
+      finish("开屏抓取-开始", msg);
     });
     return;
   }
@@ -175,14 +181,20 @@
       return fmtTime(h.first) + " " + h.host + h.path + " ×" + h.count;
     }));
 
-    chunkNotify("新增域名（★=疑似广告）", hosts.slice(0, 60).map(function (h) {
+    var hostLines = hosts.slice(0, 60).map(function (h) {
       var topPath = Object.keys(h.paths).sort(function (a, b) {
         return h.paths[b] - h.paths[a];
       })[0];
       return (h.suspect ? "★" : "·") + " " + h.host + " ×" + h.count +
         (topPath ? " " + topPath : "");
-    }));
+    });
+    chunkNotify("新增域名（★=疑似广告）", hostLines);
 
-    $done();
+    finish("开屏抓取-查看结果",
+      "开始 " + since + "，新增域名 " + hosts.length + " 个，SDK命中 " + hits.length + " 条\n" +
+      (hits.length ? hits.map(function (h) {
+        return fmtTime(h.first) + " " + h.host + h.path + " ×" + h.count;
+      }).join("\n") + "\n" : "") +
+      hostLines.join("\n"));
   });
 })();

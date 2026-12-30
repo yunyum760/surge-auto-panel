@@ -1,5 +1,5 @@
 #!name=开屏广告抓取
-#!desc=抓开屏广告域名用：先运行「开屏抓取-开始」，划掉目标App重开等开屏播完，再运行「开屏抓取-查看结果」把通知截图发回。只记域名和脱敏路径，不记Cookie/Token/请求头。抓完请停用。需开启MITM并信任证书。
+#!desc=抓开屏广告域名用：在策略组页面点「开屏抓取-开始」面板刷新记基线，划掉目标App重开等开屏播完，再点「开屏抓取-查看结果」面板刷新，把面板和通知截图发回。只记域名和脱敏路径，不记Cookie/Token/请求头。抓完请停用。需开启MITM并信任证书。
 #!author=MiYi
 #!category=抓包工具
 
@@ -11,3 +11,7 @@
 
 [MITM]
 hostname = %APPEND% *.gdt.qq.com, *.pangolin-sdk-toutiao.com, *.pangle.io, *.byteimg.com, *.tanx.com, *.alimama.com, mobads.baidu.com, cpro.baidu.com, *.sigmob.cn, *.sigmob.com, *.mintegral.com, *.applovin.com, *.unityads.unity3d.com, ad.e.kuaishou.com, *.ksad.cn
+
+[Panel]
+SplashStart = title="开屏抓取-开始", content="点右上角刷新开始抓取", style=info, script-name=开屏抓取-开始
+SplashReport = title="开屏抓取-查看结果", content="开屏播完后点右上角刷新看结果", style=info, script-name=开屏抓取-查看结果
