@@ -1,16 +1,17 @@
-// 起点书籍红包助手 v5.3（书架与进书都提醒已知包，有包才提醒）
+// 起点书籍红包助手 v5.4（书架与进书都提醒已知包，含广场记录）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v5.3";
+const VERSION = "v5.4";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
 const LASTCHAPTER_KEY = "qidian_book_rp_lastchapter_v1";
 const KNOWN_KEY = "qidian_book_rp_known_v1";
 const CURRENT_KEY = "qidian_book_rp_current_v1";
+const SHELF_KEY = "qidian_book_rp_shelf_v1";
 const DEAD = -3;
 
 function readJSON(key, fallback) {
@@ -162,7 +163,61 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
     $done({});
   }
 
+  else if (/GetSquareV2/i.test(url)) {
+    // 红包广场：记录活包，书架里的书立刻提醒
+    const all = findList(root, 0, /^hongbaoid$/i) || [];
+    const live = all.filter((o) => Number(o.HongbaoId) > 0 && o.Status !== DEAD);
+    const known = readJSON(KNOWN_KEY, {});
+    const shelf = readJSON(SHELF_KEY, {});
+    const bookMap = readJSON(BOOKMAP_KEY, {});
+    const byBook = {};
+    live.forEach((p) => {
+      const bid = String(p.BookId || "");
+      if (!bid) return;
+      byBook[bid] = byBook[bid] || { name: p.BookName || bookMap[bid] || bid, push: 0, month: 0, other: 0 };
+      if (p.Type === 2) byBook[bid].push++;
+      else if (p.Type === 1) byBook[bid].month++;
+      else byBook[bid].other++;
+      if (p.BookName) bookMap[bid] = p.BookName;
+    });
+    Object.entries(byBook).forEach(([bid, info]) => {
+      const parts = [];
+      if (info.push) parts.push("推票包×" + info.push);
+      if (info.month) parts.push("月票包×" + info.month);
+      if (info.other) parts.push("其他包×" + info.other);
+      const prev = known[bid];
+      known[bid] = { chapterId: "square", chapter: "红包广场（章节未知，去广场或最新章抢）",
+        parts: parts.join("、"), at: Date.now(),
+        notifiedAt: prev && prev.chapterId === "square" ? prev.notifiedAt : 0 };
+      if (shelf[bid] && Date.now() - (known[bid].notifiedAt || 0) > 180000) {
+        $notification.post("起点红包：" + info.name,
+          "红包广场有" + parts.join("、") + "，快去抢", "");
+        known[bid].notifiedAt = Date.now();
+      }
+    });
+    $persistentStore.write(JSON.stringify(known), KNOWN_KEY);
+    $persistentStore.write(JSON.stringify(bookMap), BOOKMAP_KEY);
+    console.log("[起点书籍红包] 广场活包书籍" + Object.keys(byBook).length + "本");
+    $done({});
+  }
+
   else {
+    // 书架接口：收集书架书籍 ID
+    if (/bookshelf|shelf/i.test(url)) {
+      const shelf = readJSON(SHELF_KEY, {});
+      const scanShelf = (node, depth) => {
+        if (!node || typeof node !== "object" || depth > 6) return;
+        if (Array.isArray(node)) { node.forEach((it) => scanShelf(it, depth + 1)); return; }
+        Object.entries(node).forEach(([k, v]) => {
+          if (/^bookid$/i.test(k) && (typeof v === "number" || /^\d+$/.test(String(v)))) {
+            shelf[String(v)] = 1;
+          }
+          scanShelf(v, depth + 1);
+        });
+      };
+      scanShelf(root, 0);
+      $persistentStore.write(JSON.stringify(shelf), SHELF_KEY);
+    }
     // 通用已知包检查：书架/首页/阅读接口都触发，同书半小时只提醒一次
     {
       const knownG = readJSON(KNOWN_KEY, {});
