@@ -1,5 +1,5 @@
-#!name=QQ阅读激励广告无填充 v1.4
-#!desc=穿山甲 get_ads/settings 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。请把本模块拖到模块列表最底部（优先级最高），盖过可莉/番茄小说的 get_ads reject 重写。
+#!name=QQ阅读激励广告无填充 v1.5
+#!desc=穿山甲 get_ads/settings 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。已去掉 Host 假 IP 映射，避免未命中的广告请求连接超时。
 #!author=MiYi
 
 [General]
@@ -25,35 +25,14 @@ DOMAIN,a.gdt.qq.com,DIRECT
 DOMAIN,rpt.gdt.qq.com,DIRECT
 DOMAIN,v.gdt.qq.com,DIRECT
 
-[Host]
-api-access.pangolin-sdk-toutiao.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao1.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao2.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao3.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao4.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao5.com = 198.18.0.1
-api-access.pangolin-sdk-toutiao-b.com = 198.18.0.1
-sdk.e.qq.com = 198.18.0.1
-tangram.e.qq.com = 198.18.0.1
-sdkreport.e.qq.com = 198.18.0.1
-mi.gdt.qq.com = 198.18.0.1
-v2mi.gdt.qq.com = 198.18.0.1
-v3mi.gdt.qq.com = 198.18.0.1
-win.gdt.qq.com = 198.18.0.1
-c.gdt.qq.com = 198.18.0.1
-a.gdt.qq.com = 198.18.0.1
-rpt.gdt.qq.com = 198.18.0.1
-v.gdt.qq.com = 198.18.0.1
-
 [Map Local]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/settings/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https://(?:sdk|tangram)\.e\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://(?:sdk|tangram|sdkreport)\.e\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [URL Rewrite]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/(?:get_ads|settings)/ - reject-dict
-^https://(?:sdk|tangram)\.e\.qq\.com/ - reject-dict
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/ - reject-dict
+^https://(?:sdk|tangram|sdkreport)\.e\.qq\.com/ - reject-dict
 ^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ - reject-dict
 
 [MITM]
