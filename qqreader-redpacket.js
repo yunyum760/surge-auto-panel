@@ -1,5 +1,5 @@
-// QQ阅读红包广场提醒 v2.1（自动刷新+严格检测）
-// 手动刷新广场时记录列表请求（只存手机本地）；之后每3分钟自动重放该请求查新包，有新可抢包弹窗。
+// QQ阅读红包广场提醒 v2.3（自动刷新+严格检测）
+// 手动刷新广场时记录列表请求（只存手机本地）；之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动重放该请求查新包，有新可抢包弹窗。
 // 不自动抢。凭证只存在手机 Surge 本地存储，不外传、不写日志。
 
 const SEEN_KEY = "qqreader_redpacket_seen_v1";
@@ -156,7 +156,7 @@ function processPackets(uniq, source) {
   if (isFirstRun && source === "manual" && uniq.length) {
     $notification.post("QQ阅读红包广场提醒已生效",
       "首次记录 " + uniq.length + " 个可抢包，自动刷新已开启",
-      uniq.slice(0, 5).map(describe).join("\n") + "\n之后每3分钟自动查一次，有新包弹窗。");
+      uniq.slice(0, 5).map(describe).join("\n") + "\n之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动查一次，有新包弹窗。");
     return fresh;
   }
   if (fresh.length) {
@@ -200,7 +200,7 @@ function handleResponse() {
 function autoCheck(manual) {
   const templates = readJSON(TPL_KEY, []);
   if (!templates.length) {
-    if (manual) $notification.post("QQ阅读红包广场提醒", "还没记录到广场请求", "先打开QQ阅读红包广场刷新一次，之后每3分钟自动查。");
+    if (manual) $notification.post("QQ阅读红包广场提醒", "还没记录到广场请求", "先打开QQ阅读红包广场刷新一次，之后11:30-次日3:00每5分钟、3:01-11:30每10分钟自动查。");
     $done({});
     return;
   }
@@ -248,7 +248,11 @@ if (typeof $response !== "undefined" && $response && typeof $request !== "undefi
   try { handleResponse(); } catch (e) { console.log("[QQ阅读红包] " + e); }
   $done({});
 } else if (scriptType === "cron") {
-  try { autoCheck(false); } catch (e) { console.log("[QQ阅读红包] " + e); $done({}); }
+  const nowD = new Date();
+  const mins = nowD.getHours() * 60 + nowD.getMinutes();
+  // 3:01-11:30 每10分钟查一次，其余时间每5分钟
+  if (mins > 180 && mins <= 690 && nowD.getMinutes() % 10 !== 0) { $done({}); }
+  else { try { autoCheck(false); } catch (e) { console.log("[QQ阅读红包] " + e); $done({}); } }
 } else {
   // 手动运行：立即自动查一次并报告状态
   try { autoCheck(true); } catch (e) { console.log("[QQ阅读红包] " + e); $done({}); }
