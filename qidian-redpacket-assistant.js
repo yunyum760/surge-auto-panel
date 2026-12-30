@@ -1,10 +1,10 @@
-// 起点书籍红包助手 v4（只做点书查包）
+// 起点书籍红包助手 v4.1（只做点书查包）
 // 打开一本书的投票/红包面板时，App 会查该书红包列表，助手立刻弹窗：
 // 这本书当前章节有没有推票包/月票包、各几个、在第几章。
 // 章节名从 App 章节接口响应里映射（chapterId -> 第X章），映射不到显示章节ID。
 // 不监控红包广场、不后台轮询、不自动抢包、不绕验证。数据只存手机本地。
 
-const VERSION = "v4";
+const VERSION = "v4.1";
 const BOOKMAP_KEY = "qidian_book_rp_bookmap_v1";
 const CHAPTERMAP_KEY = "qidian_book_rp_chaptermap_v1";
 const LAST_KEY = "qidian_book_rp_last_v1";
@@ -47,6 +47,16 @@ function collectMaps(node, depth, chapterMap, bookMap) {
   const cid = node.ChapterId || node.chapterId || node.CChapterId;
   const cname = node.ChapterName || node.chapterName || node.ChapterTitle || node.chapterTitle;
   if (cid && cname && typeof cname === "string") chapterMap[String(cid)] = cname;
+  // 通用识别：对象里有「第X章」字符串 + 任意数字 ID 字段，就记映射
+  const titleVal = Object.values(node).find((v) =>
+    typeof v === "string" && /^第\s*[0-9一二三四五六七八九十百千零两]+\s*章/.test(v));
+  if (titleVal) {
+    Object.entries(node).forEach(([k, v]) => {
+      if (/id$/i.test(k) && (typeof v === "number" || /^\d{6,}$/.test(String(v)))) {
+        if (!chapterMap[String(v)]) chapterMap[String(v)] = titleVal;
+      }
+    });
+  }
   if (node.BookId && node.BookName) bookMap[String(node.BookId)] = node.BookName;
   Object.values(node).forEach((v) => collectMaps(v, depth + 1, chapterMap, bookMap));
 }
