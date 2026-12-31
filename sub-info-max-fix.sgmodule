@@ -5,10 +5,10 @@
 #!arguments-desc=与原版机场流量信息Max 参数完全一致，旧参数原样复制即可。NAME 写机场名（不用的机场名以 # 开头关闭），URL 填编码后的订阅链接，RESET-Day 填每月重置日。
 
 [Panel]
-{{{NAME_1}}}=script-name={{{NAME_1}}},update-interval=3600
-{{{NAME_2}}}=script-name={{{NAME_2}}},update-interval=3600
-{{{NAME_3}}}=script-name={{{NAME_3}}},update-interval=3600
-{{{NAME_4}}}=script-name={{{NAME_4}}},update-interval=3600
+{{{NAME_1}}}=script-name={{{NAME_1}}},update-interval=1
+{{{NAME_2}}}=script-name={{{NAME_2}}},update-interval=1
+{{{NAME_3}}}=script-name={{{NAME_3}}},update-interval=1
+{{{NAME_4}}}=script-name={{{NAME_4}}},update-interval=1
 
 [Script]
 {{{NAME_1}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_1}}}&reset_day={{{RESET-Day_1}}}&title={{{NAME_1}}}&icon={{{ICON_1}}}&color={{{COLOR_1}}}

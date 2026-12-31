@@ -4,7 +4,7 @@
 #!arguments-desc=NAME_1 机场名；URL_1 编码后的订阅链接；ICON_1/COLOR_1 面板图标与颜色。
 
 [Panel]
-{{{NAME_1}}}=script-name={{{NAME_1}}},update-interval=3600
+{{{NAME_1}}}=script-name={{{NAME_1}}},update-interval=1
 
 [Script]
 {{{NAME_1}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_1}}}&title={{{NAME_1}}}&icon={{{ICON_1}}}&color={{{COLOR_1}}}
