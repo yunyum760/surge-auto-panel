@@ -1,4 +1,4 @@
-#!name=QQ阅读激励广告无填充 v1.8
+#!name=QQ阅读激励广告无填充 v1.9
 #!desc=穿山甲 get_ads 与优量汇广告接口返回空字典，配置/上报接口放行或空响应，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。已去掉 Host 假 IP 映射，避免未命中的广告请求连接超时。
 #!author=MiYi
 
@@ -52,16 +52,14 @@ DOMAIN,tnc3-alisc1.bytedance.com,DIRECT
 DOMAIN,tnc3-bjlgy.bytedance.com,DIRECT
 
 [Map Local]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:sdk|sdkreport)\.e\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v|ii|xs)\.gdt\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 ^https://(?:toblog\.ctobsnssdk\.com|mssdk\.volces\.com|log-api\.pangolin-sdk-toutiao(?:\d+|-b)?\.com)/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [URL Rewrite]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ - reject-dict
 ^https://(?:sdk|sdkreport)\.e\.qq\.com/ - reject-dict
-^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v|ii|xs)\.gdt\.qq\.com/ - reject-dict
+^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ - reject-dict
 
 ^https://(?:toblog\.ctobsnssdk\.com|mssdk\.volces\.com|log-api\.pangolin-sdk-toutiao(?:\d+|-b)?\.com)/ - reject-dict
 
@@ -69,4 +67,5 @@ DOMAIN,tnc3-bjlgy.bytedance.com,DIRECT
 hostname = %APPEND% api-access.pangolin-sdk-toutiao.com, api-access.pangolin-sdk-toutiao1.com, api-access.pangolin-sdk-toutiao2.com, api-access.pangolin-sdk-toutiao3.com, api-access.pangolin-sdk-toutiao4.com, api-access.pangolin-sdk-toutiao5.com, api-access.pangolin-sdk-toutiao-b.com, sdk.e.qq.com, tangram.e.qq.com, sdkreport.e.qq.com, mi.gdt.qq.com, v2mi.gdt.qq.com, v3mi.gdt.qq.com, win.gdt.qq.com, c.gdt.qq.com, a.gdt.qq.com, rpt.gdt.qq.com, v.gdt.qq.com, ii.gdt.qq.com, xs.gdt.qq.com, toblog.ctobsnssdk.com, mssdk.volces.com, log-api.pangolin-sdk-toutiao.com, log-api.pangolin-sdk-toutiao1.com, log-api.pangolin-sdk-toutiao-b.com
 
 [Script]
+QQ阅读无填充响应 = type=http-request, pattern=^https://(?:api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/|ii\.gdt\.qq\.com/gdt_inner_view), script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-nofill.js, script-update-interval=60
 QQ阅读规则定位 = type=generic, timeout=60, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-rule-finder.js, script-update-interval=60
