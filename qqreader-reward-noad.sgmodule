@@ -1,5 +1,5 @@
-#!name=QQ阅读激励广告无填充 v1.5
-#!desc=穿山甲 get_ads/settings 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。已去掉 Host 假 IP 映射，避免未命中的广告请求连接超时。
+#!name=QQ阅读激励广告无填充 v1.6
+#!desc=穿山甲 get_ads 与优量汇 SDK 接口返回空字典，让激励广告判定无填充而不是网络错误。需 MITM 开启且证书已信任。已去掉 Host 假 IP 映射，避免未命中的广告请求连接超时。
 #!author=MiYi
 
 [General]
@@ -25,13 +25,31 @@ DOMAIN,a.gdt.qq.com,DIRECT
 DOMAIN,rpt.gdt.qq.com,DIRECT
 DOMAIN,v.gdt.qq.com,DIRECT
 
+DOMAIN,tnc0-aliec2.zijieapi.com,DIRECT
+DOMAIN,tnc0-alisc1.zijieapi.com,DIRECT
+DOMAIN,tnc0-bjlgy.zijieapi.com,DIRECT
+DOMAIN,tnc3-aliec2.zijieapi.com,DIRECT
+DOMAIN,tnc3-alisc1.zijieapi.com,DIRECT
+DOMAIN,tnc3-alisc2.zijieapi.com,DIRECT
+DOMAIN,tnc3-bjlgy.zijieapi.com,DIRECT
+DOMAIN,tnc3-aliec1.toutiaoapi.com,DIRECT
+DOMAIN,tnc3-aliec2.toutiaoapi.com,DIRECT
+DOMAIN,tnc3-alisc1.toutiaoapi.com,DIRECT
+DOMAIN,tnc3-bjlgy.toutiaoapi.com,DIRECT
+DOMAIN,tnc3-aliec2.snssdk.com,DIRECT
+DOMAIN,tnc3-alisc1.snssdk.com,DIRECT
+DOMAIN,tnc3-bjlgy.snssdk.com,DIRECT
+DOMAIN,tnc3-aliec2.bytedance.com,DIRECT
+DOMAIN,tnc3-alisc1.bytedance.com,DIRECT
+DOMAIN,tnc3-bjlgy.bytedance.com,DIRECT
+
 [Map Local]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:sdk|tangram|sdkreport)\.e\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [URL Rewrite]
-^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/ - reject-dict
+^https://api-access\.pangolin-sdk-toutiao(?:\d+|-b)?\.com/api/ad/union/sdk/get_ads/ - reject-dict
 ^https://(?:sdk|tangram|sdkreport)\.e\.qq\.com/ - reject-dict
 ^https://(?:mi|v2mi|v3mi|win|c|a|rpt|v)\.gdt\.qq\.com/ - reject-dict
 
