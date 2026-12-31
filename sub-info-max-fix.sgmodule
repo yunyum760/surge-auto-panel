@@ -1,0 +1,17 @@
+#!name=机场流量信息Max（修复版）
+#!desc=显示机场剩余流量信息以及套餐到期日期（多方式查询，失败原因显示在面板上）
+#!category=机场流量信息
+#!arguments=NAME_1:第一个机场的名字,URL_1:编码后的机场订阅,RESET-Day_1:重置日期,ICON_1:externaldrive.fill.badge.icloud,COLOR_1:#FFB6C1,NAME_2:#第二个机场的名字,URL_2:编码后的机场订阅,RESET-Day_2:重置日期,ICON_2:internaldrive.fill,COLOR_2:#87CEFA,NAME_3:#第三个机场的名字,URL_3:编码后的机场订阅,RESET-Day_3:重置日期,ICON_3:externaldrive.connected.to.line.below.fill,COLOR_3:#E980AB,NAME_4:#第四个机场的名字,URL_4:编码后的机场订阅,RESET-Day_4:重置日期,ICON_4:externaldrive.fill,COLOR_4:#BDDC9D
+#!arguments-desc=与原版机场流量信息Max 参数完全一致，旧参数原样复制即可。NAME 写机场名（不用的机场名以 # 开头关闭），URL 填编码后的订阅链接，RESET-Day 填每月重置日。
+
+[Panel]
+{{{NAME_1}}}=script-name={{{NAME_1}}},update-interval=3600
+{{{NAME_2}}}=script-name={{{NAME_2}}},update-interval=3600
+{{{NAME_3}}}=script-name={{{NAME_3}}},update-interval=3600
+{{{NAME_4}}}=script-name={{{NAME_4}}},update-interval=3600
+
+[Script]
+{{{NAME_1}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_1}}}&reset_day={{{RESET-Day_1}}}&title={{{NAME_1}}}&icon={{{ICON_1}}}&color={{{COLOR_1}}}
+{{{NAME_2}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_2}}}&reset_day={{{RESET-Day_2}}}&title={{{NAME_2}}}&icon={{{ICON_2}}}&color={{{COLOR_2}}}
+{{{NAME_3}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_3}}}&reset_day={{{RESET-Day_3}}}&title={{{NAME_3}}}&icon={{{ICON_3}}}&color={{{COLOR_3}}}
+{{{NAME_4}}}=type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sub-info-fix.js,script-update-interval=60,argument=url={{{URL_4}}}&reset_day={{{RESET-Day_4}}}&title={{{NAME_4}}}&icon={{{ICON_4}}}&color={{{COLOR_4}}}

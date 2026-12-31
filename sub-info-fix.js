@@ -34,6 +34,7 @@ function fromBody(body){
     if(r.info){
       let d={}; (r.info.match(/\w+=[\d.eE+-]+/g)||[]).forEach(p=>{let [k,v]=p.split("=");d[k]=Number(v);});
       let lines=["用量："+fmt((d.upload||0)+(d.download||0))+" | "+fmt(d.total||0)];
+      if(args.reset_day&&!/[^0-9]/.test(args.reset_day)){let rd=parseInt(args.reset_day),now=new Date(),left=rd>now.getDate()?rd-now.getDate():new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate()+rd;lines.push("重置：剩余"+left+"天");}
       if(d.expire) lines.push("到期："+new Date(d.expire*1000).toLocaleDateString("zh-CN"));
       return done(lines.join("\n"));
     }
