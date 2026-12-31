@@ -1,6 +1,9 @@
 #!name=中国移动去开屏广告
-#!desc=拦截中国移动 App 首页弹窗/开屏广告下发接口 homepagePopup
+#!desc=拦截中国移动 App 首页弹窗接口与开屏素材 CDN
 #!category=我的Muse制造
+
+[Rule]
+DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 
 [URL Rewrite]
 ^https://client\.app\.coc\.10086\.cn/biz-orange/DN/homepagePopup/.* - reject-dict
