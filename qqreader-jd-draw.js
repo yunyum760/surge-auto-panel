@@ -1,8 +1,8 @@
-// QQ阅读 50元京东卡自动抢兑 v4（太古大凶池，每日5份，12:00补货，约1秒抢完）
-// v4（2026-12-31 实测修正）：连发会触发 code=-98 操作频繁，只有第一发有效，
-// 且 -150ms 发出仍被判未开始（code=-1）。改为两发精准打点：校准服务器时钟后，
-// 按往返延迟一半提前发送，第一发约在服务器 12:00 后 80ms 到达，
-// 第二发约在 +750ms 到达（间隔拉开避限频），第一发成功就不发第二发。
+// QQ阅读 50元京东卡自动抢兑 v5（太古大凶池，每日5份，12:00补货，约1秒抢完）
+// v5（2026-12-31）：时钟校准采 5 次取最小往返那次；第一发到达提前到 +40ms；
+// 预热请求测实际往返延迟修正发送时刻；第二发按第一发返回码自适应：
+// code=-1 未开始则 +300ms 补，code=-98 限频则 +1200ms，其他 +750ms。
+// v4 实测：连发触发 code=-98 操作频繁，-150ms 发出被判未开始（code=-1）。
 // 凭证只存手机本地，不外传、不进日志。
 // 手动运行（generic）只看凭证状态，不发领取请求。
 
@@ -10,7 +10,7 @@ const PRIZE_ID = "26051284032"; // 50元京东卡
 const TAB_ID = "4"; // 太古大凶
 const BASE = "https://eventv3.reader.qq.com/activity/webapp/pkg26051284";
 const CRED_KEY = "qqreader_jd_cred_v1";
-const ARRIVE_OFFSETS_MS = [80, 750]; // 两发希望在服务器 12:00 后多少毫秒到达
+const FIRST_ARRIVE_MS = 40; // 第一发希望在服务器 12:00 后多少毫秒到达
 
 function notify(title, sub, body) {
   $notification.post(title, sub || "", body || "");
@@ -59,31 +59,43 @@ function httpGet(url, headers) {
 
 // 服务器时间校准：返回本地时钟相对服务器的偏移（serverNow - localNow，毫秒）
 // 解析不出就返回 0，按本地时间发。
-async function calibrateOffset(cred) {
+async function calibrateOnce(cred) {
   const before = Date.now();
   const res = await httpGet(
     "https://eventv3.reader.qq.com/activity/webapp/biz/getTime?actid=26051284",
     authHeaders(cred)
   );
   const after = Date.now();
-  if (res.error || !res.data) return { offset: 0, rtt: 180 };
+  if (res.error || !res.data) return null;
   const text = String(res.data);
   let serverMs = null;
   const num = text.match(/\b(1[6-9]\d{11})\b/) || text.match(/\b(1[6-9]\d{8})\b/);
   if (num) {
     serverMs = num[1].length === 13 ? Number(num[1]) : Number(num[1]) * 1000;
   } else {
-    const parsed = Date.parse(text.replace(/["{}]/g, " ").match(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/)?.[0] || "");
+    const m = text.replace(/["{}]/g, " ").match(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/);
+    const parsed = m ? Date.parse(m[0]) : NaN;
     if (!Number.isNaN(parsed)) serverMs = parsed;
   }
-  if (!serverMs) {
-    console.log("[京东卡抢兑] 服务器时间解析失败，按本地时间发");
-    return { offset: 0, rtt: res.rtt || 180 };
-  }
+  if (!serverMs) return null;
   const offset = serverMs - Math.round((before + after) / 2);
-  console.log(`[京东卡抢兑] 时钟偏移 ${offset}ms，往返 ${res.rtt}ms`);
-  // 偏移离谱（超过 5 分钟）多半是解析错了，不采用
-  return { offset: Math.abs(offset) <= 5 * 60 * 1000 ? offset : 0, rtt: res.rtt || 180 };
+  if (Math.abs(offset) > 5 * 60 * 1000) return null;
+  return { offset, rtt: res.rtt || after - before };
+}
+
+// 采 5 次取往返最小的那次，偏移最准
+async function calibrateOffset(cred) {
+  let best = null;
+  for (let i = 0; i < 5; i++) {
+    const r = await calibrateOnce(cred);
+    if (r && (!best || r.rtt < best.rtt)) best = r;
+  }
+  if (!best) {
+    console.log("[京东卡抢兑] 服务器时间校准失败，按本地时间发");
+    return { offset: 0, rtt: 180 };
+  }
+  console.log(`[京东卡抢兑] 时钟偏移 ${best.offset}ms，最小往返 ${best.rtt}ms（5 次采样）`);
+  return best;
 }
 
 async function drawOnce(cred) {
@@ -115,29 +127,39 @@ async function runCron() {
     return $done({});
   }
 
-  const { offset, rtt } = await calibrateOffset(cred);
+  let { offset, rtt } = await calibrateOffset(cred);
   // 服务器 12:00:00 对应的本地时刻
   const targetLocal = localNoon.getTime() - offset;
   console.log(`[京东卡抢兑] 目标本地时刻 ${new Date(targetLocal).toLocaleTimeString("zh-CN", { hour12: false })}.${String(targetLocal % 1000).padStart(3, "0")}`);
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-  // 预热连接：目标前 5 秒请求一次奖品列表，热 DNS/TLS（结果不用）
-  const prewarmWait = targetLocal - 5000 - Date.now();
-  if (prewarmWait > 0) {
-    setTimeout(() => { httpGet(`${BASE}/prizeTab?tabId=${TAB_ID}`, authHeaders(cred)); }, prewarmWait);
+  // 预热：目标前 3 秒请求奖品列表，热连接并用实际往返修正延迟
+  const prewarmWait = targetLocal - 3000 - Date.now();
+  if (prewarmWait > 0) await sleep(prewarmWait);
+  if (targetLocal - Date.now() > 800) {
+    const warm = await httpGet(`${BASE}/prizeTab?tabId=${TAB_ID}`, authHeaders(cred));
+    if (!warm.error && warm.rtt) {
+      console.log(`[京东卡抢兑] 预热往返 ${warm.rtt}ms（校准时 ${rtt}ms）`);
+      rtt = warm.rtt;
+    }
   }
 
   const results = [];
-  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   let last = null;
-  for (let i = 0; i < ARRIVE_OFFSETS_MS.length; i++) {
-    const sendAt = targetLocal + ARRIVE_OFFSETS_MS[i] - Math.round(rtt / 2);
-    console.log(`[京东卡抢兑] 第${i + 1}发计划 ${new Date(sendAt).toLocaleTimeString("zh-CN", { hour12: false })}.${String(sendAt % 1000).padStart(3, "0")} 发送（到达约 +${ARRIVE_OFFSETS_MS[i]}ms）`);
+  let arriveMs = FIRST_ARRIVE_MS;
+  for (let i = 0; i < 2; i++) {
+    const sendAt = targetLocal + arriveMs - Math.round(rtt / 2);
+    console.log(`[京东卡抢兑] 第${i + 1}发计划 ${new Date(sendAt).toLocaleTimeString("zh-CN", { hour12: false })}.${String(sendAt % 1000).padStart(3, "0")} 发送（到达约 +${arriveMs}ms）`);
     const wait = sendAt - Date.now();
     if (wait > 0) await sleep(wait);
     last = await drawOnce(cred);
     results.push(`第${i + 1}发 code=${last.code}${last.msg ? " " + last.msg : ""}`);
     console.log(`[京东卡抢兑] ${results[results.length - 1]}`);
     if (last.ok || last.code === -1001) break;
+    // 第二发按返回码自适应
+    if (last.code === -1) arriveMs = 300;        // 未开始：发早了，尽快补
+    else if (last.code === -98) arriveMs = 1200; // 限频：等久一点
+    else arriveMs = 750;
   }
   if (last.ok) {
     notify("QQ阅读京东卡抢兑", "抢到了！", `${last.prizeName || "50元京东卡"} 已到账，去活动页我的奖品里查看卡密。`);
@@ -156,7 +178,7 @@ function runStatus() {
     notify("QQ阅读京东卡", "还没有凭证", "打开一次 QQ阅读奖品页（太古大凶池）即可自动保存凭证。");
   } else {
     const ageMin = Math.round((Date.now() - cred.at) / 60000);
-    notify("QQ阅读京东卡", "凭证已保存", `${ageMin} 分钟前刷新。每天 11:59 校准服务器时间，12:00 两发精准抢 id=${PRIZE_ID}。抢前 11:55 打开奖品页刷一次凭证最稳。`);
+    notify("QQ阅读京东卡", "凭证已保存", `${ageMin} 分钟前刷新。每天 11:59 校准服务器时间，12:00 两发精准抢（v5） id=${PRIZE_ID}。抢前 11:55 打开奖品页刷一次凭证最稳。`);
   }
   $done({});
 }
