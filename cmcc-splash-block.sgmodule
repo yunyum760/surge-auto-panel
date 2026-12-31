@@ -1,0 +1,9 @@
+#!name=中国移动去开屏广告
+#!desc=拦截中国移动 App 首页弹窗/开屏广告下发接口 homepagePopup
+#!category=我的Muse制造
+
+[URL Rewrite]
+^https://client\.app\.coc\.10086\.cn/biz-orange/DN/homepagePopup/.* - reject-dict
+
+[MITM]
+hostname = %APPEND% client.app.coc.10086.cn
