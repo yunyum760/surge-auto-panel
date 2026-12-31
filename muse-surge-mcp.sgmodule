@@ -1,4 +1,4 @@
-#!name=Muse Surge MCP 接入 v0.3.1
+#!name=Muse Surge MCP 接入 v0.3.2
 #!desc=仅供 Muse 经 Tailscale 连接本机 Surge MCP。先在 Surge 里新建 Tailscale 策略、完成交互登录并打开「允许对端访问」；muse_ip 填 Muse 节点的 tailnet IP。只有该来源能访问 MCP 网关，其余远程来源一律拒绝。HTTP API 密钥不出手机。
 #!arguments=muse_ip:100.64.0.1
 #!arguments-desc=muse_ip：Muse 节点在 tailnet 里的 100.x 地址。填错或不填时，Muse 连不上 MCP。
@@ -11,6 +11,7 @@ proxy-restricted-to-lan = false
 
 [Rule]
 AND,((SRC-IP,{{{muse_ip}}}),(DOMAIN,muse.surge.local)),DIRECT
+AND,((SRC-IP,127.0.0.1/32),(DOMAIN,muse.surge.local)),DIRECT
 DOMAIN,muse.surge.local,REJECT
 
 [Script]
