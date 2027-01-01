@@ -1,4 +1,4 @@
-// 起点月包额度抓取 v1.6
+// 起点月包额度抓取 v1.7
 // 只记录红包/月票接口响应里的包字段与疑似额度字段，不记录 Cookie、签名、令牌。
 const STORE_KEY = "qidian_monthpacket_capture_v1";
 const BOOK_MAP_KEY = "qidian_monthpacket_bookmap_v1";
@@ -83,7 +83,7 @@ function summarize(record) {
 }
 
 function titleOf(record) {
-  return record.bookName ? "《" + record.bookName + "》月包额度" : "起点月包额度抓取 v1.6";
+  return record.bookName ? "《" + record.bookName + "》月包额度" : "起点月包额度抓取 v1.7";
 }
 
 if (typeof $response !== "undefined" && $response && $response.body) {
@@ -93,6 +93,13 @@ if (typeof $response !== "undefined" && $response && $response.body) {
     const bookIdMatch = url.match(/[?&]bookId=(\d+)/i);
     const reqBookId = bookIdMatch ? bookIdMatch[1] : null;
     if (/recomticket/i.test(endpoint)) { $done({}); return; } // 推票接口不记录、不弹窗，避免覆盖月包数据
+    // 记录最近命中的接口路径，便于定位发红包界面的真实接口
+    try {
+      const eps = JSON.parse($persistentStore.read(STORE_KEY + "_endpoints") || "[]");
+      const fullPath = url.split("?")[0];
+      if (eps[eps.length - 1] !== fullPath) eps.push(fullPath);
+      $persistentStore.write(JSON.stringify(eps.slice(-30)), STORE_KEY + "_endpoints");
+    } catch (e) {}
     const data = JSON.parse($response.body);
     const out = { packets: [], quotaFields: [], bookNames: {}, firstBookName: null };
     walk(data, "$", out, 0);
@@ -118,7 +125,7 @@ if (typeof $response !== "undefined" && $response && $response.body) {
       quotaFields: out.quotaFields.slice(0, 60)
     };
     const summary = summarize(record);
-    console.log("[起点月包额度抓取 v1.6] " + endpoint + " book=" + (bookName || "?") +
+    console.log("[起点月包额度抓取 v1.7] " + endpoint + " book=" + (bookName || "?") +
       " packets=" + record.packets.length + " quotaFields=" + record.quotaFields.length);
     if (endpoint === "getHongbaoRankList") { $done({}); } // 排行榜只记书名映射，不弹窗
     else if (!record.packets.length && !record.quotaFields.length) { $done({}); }
@@ -131,18 +138,18 @@ if (typeof $response !== "undefined" && $response && $response.body) {
       if (last.key === dedupeKey && Date.now() - last.time < 60000) { $done({}); }
       else {
         $persistentStore.write(JSON.stringify({ key: dedupeKey, time: Date.now() }), STORE_KEY + "_dedupe");
-        $notification.post(titleOf(record), "月包额度抓取 v1.6", summary);
+        $notification.post(titleOf(record), "月包额度抓取 v1.7", summary);
         $done({});
       }
     }
   } catch (e) {
-    $notification.post("起点月包额度抓取 v1.6", "解析失败", String(e).slice(0, 200));
+    $notification.post("起点月包额度抓取 v1.7", "解析失败", String(e).slice(0, 200));
     $done({});
   }
 } else {
   const raw = $persistentStore.read(STORE_KEY);
   if (!raw) {
-    $notification.post("起点月包额度抓取 v1.6", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
+    $notification.post("起点月包额度抓取 v1.7", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
   } else {
     const record = JSON.parse(raw);
     $notification.post(titleOf(record), "最近一次 " + record.time, summarize(record));
