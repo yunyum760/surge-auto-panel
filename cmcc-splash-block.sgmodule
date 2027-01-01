@@ -14,4 +14,4 @@ DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 ^https://app\.you\.163\.com/resource/skin_ios.* - reject-dict
 
 [MITM]
-hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com
+hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com, api.sonkwo.cn
