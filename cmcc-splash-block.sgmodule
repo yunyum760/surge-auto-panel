@@ -1,5 +1,5 @@
-#!name=个人自用合集
-#!desc=个人自用去广告规则合集：中国移动开屏广告、网易严选开屏/弹窗，后续可能添加其他软件规则
+#!name=个人自用合集 v1.1
+#!desc=v1.1 个人自用去广告规则合集：中国移动、网易严选、杉果开屏广告
 #!category=Muse制造
 
 [Rule]
@@ -12,9 +12,8 @@ DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 # 网易严选弹窗配置与皮肤配置
 ^https://app\.you\.163\.com/resource/loadCrmPopwindowConfig.* - reject-dict
 ^https://app\.you\.163\.com/resource/skin_ios.* - reject-dict
+# 杉果开屏广告配置
+^https://api\.sonkwo\.cn/store/custom/cube/kind/AppLaunchAd.* - reject-dict
 
 [MITM]
-hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com, api.sonkwo.cn, www.sonkwo.cn, activity.sonkwo.com
-
-[Script]
-杉果开屏诊断 = type=http-response,pattern=^https://api\.sonkwo\.cn/.*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sonkwo-diag.js,script-update-interval=60
+hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com, api.sonkwo.cn
