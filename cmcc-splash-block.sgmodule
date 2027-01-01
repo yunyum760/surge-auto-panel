@@ -15,3 +15,6 @@ DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 
 [MITM]
 hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com, api.sonkwo.cn, www.sonkwo.cn, activity.sonkwo.com
+
+[Script]
+杉果开屏诊断 = type=http-response,pattern=^https://api\.sonkwo\.cn/.*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sonkwo-diag.js,script-update-interval=60
