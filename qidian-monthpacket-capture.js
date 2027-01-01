@@ -1,4 +1,4 @@
-// 起点月包额度抓取 v1.0
+// 起点月包额度抓取 v1.1
 // 只记录红包/月票接口响应里的包字段与疑似额度字段，不记录 Cookie、签名、令牌。
 const STORE_KEY = "qidian_monthpacket_capture_v1";
 const SENSITIVE = /signature|sign|token|cookie|qdsign|session|validate|seccode|challenge/i;
@@ -73,19 +73,26 @@ if (typeof $response !== "undefined" && $response && $response.body) {
       packets: out.packets.slice(0, 30),
       quotaFields: Array.from(new Set(out.quotaFields)).slice(0, 60)
     };
+    const summary = summarize(record);
+    console.log("[起点月包额度抓取 v1.1] " + endpoint + " packets=" + record.packets.length + " quotaFields=" + record.quotaFields.length);
+    if (!record.packets.length && !record.quotaFields.length) { $done({}); return; }
+    const dedupeKey = endpoint + "|" + summary;
+    const last = JSON.parse($persistentStore.read(STORE_KEY + "_dedupe") || "{}");
     $persistentStore.write(JSON.stringify(record), STORE_KEY);
-    $notification.post("起点月包额度抓取 v1.0", endpoint, summarize(record));
+    if (last.key === dedupeKey && Date.now() - last.time < 60000) { $done({}); return; }
+    $persistentStore.write(JSON.stringify({ key: dedupeKey, time: Date.now() }), STORE_KEY + "_dedupe");
+    $notification.post("起点月包额度抓取 v1.1", endpoint, summary);
   } catch (e) {
-    $notification.post("起点月包额度抓取 v1.0", "解析失败", String(e).slice(0, 200));
+    $notification.post("起点月包额度抓取 v1.1", "解析失败", String(e).slice(0, 200));
   }
   $done({});
 } else {
   const raw = $persistentStore.read(STORE_KEY);
   if (!raw) {
-    $notification.post("起点月包额度抓取 v1.0", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
+    $notification.post("起点月包额度抓取 v1.1", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
   } else {
     const record = JSON.parse(raw);
-    $notification.post("起点月包额度抓取 v1.0", "最近一次 " + record.time, summarize(record));
+    $notification.post("起点月包额度抓取 v1.1", "最近一次 " + record.time, summarize(record));
   }
   $done({});
 }

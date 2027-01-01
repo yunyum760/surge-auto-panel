@@ -1,9 +1,9 @@
-#!name=起点月包额度抓取 v1.0
+#!name=起点月包额度抓取 v1.1
 #!desc=临时抓取起点红包/月票接口响应中的包字段与疑似剩余额度字段，不记录 Cookie、签名、令牌。确认字段后做正式检测模块，本抓取模块可删除。
 #!category=Muse制造
 
 [Script]
-起点月包额度抓取 = type=http-response,pattern=^https://magev6\.if\.qidian\.com/argus/api/.*(?i)(hongbao|monthticket|recomticket),requires-body=1,max-size=1048576,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-monthpacket-capture.js,script-update-interval=60
+起点月包额度抓取 = type=http-response,pattern=^https://magev6\.if\.qidian\.com/argus/api/.*(HongBao|hongbao|GetSquare|getmonthticket|GetMonthTicket|GetRecomTicket|getrecomticket|redpacket|RedPacket),requires-body=1,max-size=1048576,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-monthpacket-capture.js,script-update-interval=60
 起点月包额度记录 = type=generic,timeout=30,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qidian-monthpacket-capture.js,script-update-interval=60
 
 [MITM]
