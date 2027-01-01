@@ -1,10 +1,26 @@
-// 起点月包额度抓取 v1.1
+// 起点月包额度抓取 v1.2
 // 只记录红包/月票接口响应里的包字段与疑似额度字段，不记录 Cookie、签名、令牌。
 const STORE_KEY = "qidian_monthpacket_capture_v1";
+const BOOK_MAP_KEY = "qidian_monthpacket_bookmap_v1";
 const SENSITIVE = /signature|sign|token|cookie|qdsign|session|validate|seccode|challenge/i;
 const QUOTA_KEY = /remain|left|quota|amount|value|total|balance|point|coin|reward|num|count/i;
 
 function isObj(v) { return v && typeof v === "object"; }
+
+function cleanObj(node) {
+  const out = {};
+  Object.keys(node).forEach(k => {
+    if (SENSITIVE.test(k)) return;
+    const v = node[k];
+    if (v === null || ["number", "boolean"].includes(typeof v)) out[k] = v;
+    else if (typeof v === "string" && v.length <= 80) out[k] = v;
+    else if (isObj(v) && !Array.isArray(v)) {
+      const sub = cleanObj(v);
+      if (Object.keys(sub).length) out[k] = sub;
+    }
+  });
+  return out;
+}
 
 function walk(node, path, out, depth) {
   if (!isObj(node) || depth > 8) return;
@@ -13,35 +29,34 @@ function walk(node, path, out, depth) {
     return;
   }
   const keys = Object.keys(node);
-  const hasPacketId = keys.some(k => /^hongbaoid$/i.test(k));
-  if (hasPacketId) {
-    const packet = {};
-    keys.forEach(k => {
-      if (SENSITIVE.test(k)) return;
-      const v = node[k];
-      if (v === null || ["number", "boolean"].includes(typeof v)) packet[k] = v;
-      else if (typeof v === "string" && v.length <= 60) packet[k] = v;
-      else if (isObj(v) && !Array.isArray(v)) {
-        const sub = {};
-        Object.keys(v).forEach(sk => {
-          if (SENSITIVE.test(sk)) return;
-          const sv = v[sk];
-          if (sv === null || ["number", "boolean"].includes(typeof sv)) sub[sk] = sv;
-          else if (typeof sv === "string" && sv.length <= 60) sub[sk] = sv;
-        });
-        if (Object.keys(sub).length) packet[k] = sub;
-      }
-    });
-    out.packets.push(packet);
-  }
+  if (keys.some(k => /^hongbaoid$/i.test(k))) out.packets.push(cleanObj(node));
+  const bookId = node.BookId || node.bookId;
+  const bookName = node.BookName || node.bookName;
+  if (bookId && bookName) out.bookNames[String(bookId)] = String(bookName);
+  if (bookName && !out.firstBookName) out.firstBookName = String(bookName);
   keys.forEach(k => {
     if (SENSITIVE.test(k)) return;
     const v = node[k];
     if (typeof v === "number" && QUOTA_KEY.test(k)) {
-      out.quotaFields.push(path + "." + k + "=" + v);
+      out.quotaFields.push({ key: k, value: v });
     }
     walk(v, path + "." + k, out, depth + 1);
   });
+}
+
+function packetLine(p, i) {
+  const alive = Number(p.HongbaoId) > 0 && Number(p.Status) !== -3;
+  const parts = ["月包" + (i + 1) + (alive ? " 可抢" : " 已抢完")];
+  Object.keys(p).forEach(k => {
+    if (["HongbaoId", "Type", "Status", "BookId", "BookName"].includes(k)) return;
+    const v = p[k];
+    if (isObj(v)) {
+      Object.keys(v).forEach(sk => parts.push(sk + "=" + v[sk]));
+    } else if (typeof v === "number" || typeof v === "boolean") {
+      parts.push(k + "=" + v);
+    }
+  });
+  return parts.join("，");
 }
 
 function summarize(record) {
@@ -50,49 +65,82 @@ function summarize(record) {
   const rec = packets.filter(p => Number(p.Type) === 2);
   const alive = p => Number(p.HongbaoId) > 0 && Number(p.Status) !== -3;
   const lines = [];
-  lines.push("接口: " + record.endpoint);
-  lines.push("包总数 " + packets.length + "（月包 " + month.length + "，推包 " + rec.length + "），疑似可抢月包 " + month.filter(alive).length + " 个");
-  month.slice(0, 5).forEach((p, i) => {
-    lines.push("月包" + (i + 1) + ": " + JSON.stringify(p).slice(0, 300));
+  lines.push("月包 " + month.length + " 个，可抢 " + month.filter(alive).length + " 个" +
+    (rec.length ? "；推包 " + rec.length + " 个" : ""));
+  month.slice(0, 5).forEach((p, i) => lines.push(packetLine(p, i)));
+  const seen = {};
+  const quota = [];
+  (record.quotaFields || []).forEach(f => {
+    const s = f.key + "=" + f.value;
+    if (!seen[s]) { seen[s] = 1; quota.push(s); }
   });
-  const quota = (record.quotaFields || []).slice(0, 20);
-  if (quota.length) lines.push("疑似额度字段: " + quota.join(" | ").slice(0, 500));
+  if (quota.length) lines.push("额度字段：" + quota.slice(0, 12).join("，"));
+  lines.push("接口：" + record.endpoint);
   return lines.join("\n");
+}
+
+function titleOf(record) {
+  return record.bookName ? "《" + record.bookName + "》月包额度" : "起点月包额度抓取 v1.2";
 }
 
 if (typeof $response !== "undefined" && $response && $response.body) {
   try {
     const url = ($request && $request.url) || "";
     const endpoint = url.split("?")[0].split("/").pop() || "unknown";
+    const bookIdMatch = url.match(/[?&]bookId=(\d+)/i);
+    const reqBookId = bookIdMatch ? bookIdMatch[1] : null;
     const data = JSON.parse($response.body);
-    const out = { packets: [], quotaFields: [] };
+    const out = { packets: [], quotaFields: [], bookNames: {}, firstBookName: null };
     walk(data, "$", out, 0);
+
+    let bookMap = {};
+    try { bookMap = JSON.parse($persistentStore.read(BOOK_MAP_KEY) || "{}"); } catch (e) {}
+    Object.assign(bookMap, out.bookNames);
+    $persistentStore.write(JSON.stringify(bookMap), BOOK_MAP_KEY);
+
+    let bookName = null;
+    if (reqBookId && bookMap[reqBookId]) bookName = bookMap[reqBookId];
+    if (!bookName && out.packets.length) {
+      const named = out.packets.find(p => p.BookName);
+      if (named) bookName = named.BookName;
+    }
+    if (!bookName) bookName = out.firstBookName;
+
     const record = {
       time: new Date().toISOString(),
       endpoint: endpoint,
+      bookName: bookName,
       packets: out.packets.slice(0, 30),
-      quotaFields: Array.from(new Set(out.quotaFields)).slice(0, 60)
+      quotaFields: out.quotaFields.slice(0, 60)
     };
     const summary = summarize(record);
-    console.log("[起点月包额度抓取 v1.1] " + endpoint + " packets=" + record.packets.length + " quotaFields=" + record.quotaFields.length);
-    if (!record.packets.length && !record.quotaFields.length) { $done({}); return; }
-    const dedupeKey = endpoint + "|" + summary;
-    const last = JSON.parse($persistentStore.read(STORE_KEY + "_dedupe") || "{}");
-    $persistentStore.write(JSON.stringify(record), STORE_KEY);
-    if (last.key === dedupeKey && Date.now() - last.time < 60000) { $done({}); return; }
-    $persistentStore.write(JSON.stringify({ key: dedupeKey, time: Date.now() }), STORE_KEY + "_dedupe");
-    $notification.post("起点月包额度抓取 v1.1", endpoint, summary);
+    console.log("[起点月包额度抓取 v1.2] " + endpoint + " book=" + (bookName || "?") +
+      " packets=" + record.packets.length + " quotaFields=" + record.quotaFields.length);
+    if (endpoint === "getHongbaoRankList") { $done({}); } // 排行榜只记书名映射，不弹窗
+    else if (!record.packets.length && !record.quotaFields.length) { $done({}); }
+    else {
+      const dedupeKey = endpoint + "|" + (bookName || "") + "|" + summary;
+      let last = {};
+      try { last = JSON.parse($persistentStore.read(STORE_KEY + "_dedupe") || "{}"); } catch (e) {}
+      $persistentStore.write(JSON.stringify(record), STORE_KEY);
+      if (last.key === dedupeKey && Date.now() - last.time < 60000) { $done({}); }
+      else {
+        $persistentStore.write(JSON.stringify({ key: dedupeKey, time: Date.now() }), STORE_KEY + "_dedupe");
+        $notification.post(titleOf(record), "月包额度抓取 v1.2", summary);
+        $done({});
+      }
+    }
   } catch (e) {
-    $notification.post("起点月包额度抓取 v1.1", "解析失败", String(e).slice(0, 200));
+    $notification.post("起点月包额度抓取 v1.2", "解析失败", String(e).slice(0, 200));
+    $done({});
   }
-  $done({});
 } else {
   const raw = $persistentStore.read(STORE_KEY);
   if (!raw) {
-    $notification.post("起点月包额度抓取 v1.1", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
+    $notification.post("起点月包额度抓取 v1.2", "暂无记录", "先启用模块，再打开起点发月包/投票界面或排行榜书籍的红包面板。");
   } else {
     const record = JSON.parse(raw);
-    $notification.post("起点月包额度抓取 v1.1", "最近一次 " + record.time, summarize(record));
+    $notification.post(titleOf(record), "最近一次 " + record.time, summarize(record));
   }
   $done({});
 }
