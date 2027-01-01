@@ -1,5 +1,5 @@
 #!name=个人自用合集
-#!desc=个人自用去广告规则合集：中国移动开屏广告（弹窗接口+素材CDN），后续可能添加其他软件规则
+#!desc=个人自用去广告规则合集：中国移动开屏广告、网易严选开屏/弹窗，后续可能添加其他软件规则
 #!category=Muse制造
 
 [Rule]
@@ -9,6 +9,9 @@ DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 [URL Rewrite]
 # 中国移动首页弹窗/开屏下发接口
 ^https://client\.app\.coc\.10086\.cn/biz-orange/DN/homepagePopup/.* - reject-dict
+# 网易严选弹窗配置与皮肤配置
+^https://app\.you\.163\.com/resource/loadCrmPopwindowConfig.* - reject-dict
+^https://app\.you\.163\.com/resource/skin_ios.* - reject-dict
 
 [MITM]
 hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com
