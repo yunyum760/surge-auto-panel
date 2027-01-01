@@ -11,4 +11,4 @@ DOMAIN,qwhdcdn.cmcc-cs.cn,REJECT
 ^https://client\.app\.coc\.10086\.cn/biz-orange/DN/homepagePopup/.* - reject-dict
 
 [MITM]
-hostname = %APPEND% client.app.coc.10086.cn
+hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com
