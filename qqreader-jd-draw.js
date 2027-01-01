@@ -1,9 +1,10 @@
-// QQ阅读 50元京东卡自动抢兑 v6（太古大凶池，每日5份，12:00补货，约1秒抢完）
-// v6（2027-01-01 实测修正）：预热往返飙到 621ms（校准时 101ms），按它的一半
-// 提前发送导致第一发到达仍被判未开始 code=-1；第二发紧跟第一发响应发出，
-// 间隔约半秒又触发 code=-98。改为：预热只热连接、不拿它的往返算发送时刻；
-// 11:59:50 再校准一次；第一发到达改到 +150ms；第二发与第一发发送间隔至少
-// 1000ms，避开限频窗口。
+// QQ阅读 50元京东卡自动抢兑 v7（太古大凶池，每日5份，12:00补货，约1秒抢完）
+// v7（2027-01-01 优化，活动剩没几天）：两次 code=-1 的实际到达都早于 12:00
+// 约 60~210ms，并非 +40ms 到达被拒；第一发到达定 +90ms，兼顾不早与抢先。
+// 校准加采样（首轮8次、11:59:50再采5次取最小往返）；预热改用轻量 getTime
+// 在目标前 2.5s/1.2s 各一次热连接，不拿预热往返算发送时刻（v5 教训：预热
+// 往返飙到 621ms 致第一发发太早）。第二发与第一发间隔至少 1200ms（12-31
+// 间隔 1000ms 的一发仍 code=-98），主要作第一发网络失败时的保险。
 // v4 实测：连发触发 code=-98 操作频繁，-150ms 发出被判未开始（code=-1）。
 // 凭证只存手机本地，不外传、不进日志。
 // 手动运行（generic）只看凭证状态，不发领取请求。
@@ -12,7 +13,7 @@ const PRIZE_ID = "26051284032"; // 50元京东卡
 const TAB_ID = "4"; // 太古大凶
 const BASE = "https://eventv3.reader.qq.com/activity/webapp/pkg26051284";
 const CRED_KEY = "qqreader_jd_cred_v1";
-const FIRST_ARRIVE_MS = 150; // 第一发希望在服务器 12:00 后多少毫秒到达
+const FIRST_ARRIVE_MS = 90; // 第一发希望在服务器 12:00 后多少毫秒到达
 
 function notify(title, sub, body) {
   $notification.post(title, sub || "", body || "");
@@ -86,9 +87,9 @@ async function calibrateOnce(cred) {
 }
 
 // 采 5 次取往返最小的那次，偏移最准
-async function calibrateOffset(cred) {
+async function calibrateOffset(cred, samples) {
   let best = null;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (samples || 5); i++) {
     const r = await calibrateOnce(cred);
     if (r && (!best || r.rtt < best.rtt)) best = r;
   }
@@ -96,7 +97,7 @@ async function calibrateOffset(cred) {
     console.log("[京东卡抢兑] 服务器时间校准失败，按本地时间发");
     return { offset: 0, rtt: 180 };
   }
-  console.log(`[京东卡抢兑] 时钟偏移 ${best.offset}ms，最小往返 ${best.rtt}ms（5 次采样）`);
+  console.log(`[京东卡抢兑] 时钟偏移 ${best.offset}ms，最小往返 ${best.rtt}ms（${samples || 5} 次采样）`);
   return best;
 }
 
@@ -129,7 +130,7 @@ async function runCron() {
     return $done({});
   }
 
-  let { offset, rtt } = await calibrateOffset(cred);
+  let { offset, rtt } = await calibrateOffset(cred, 8);
   // 服务器 12:00:00 对应的本地时刻
   let targetLocal = localNoon.getTime() - offset;
   console.log(`[京东卡抢兑] 目标本地时刻 ${new Date(targetLocal).toLocaleTimeString("zh-CN", { hour12: false })}.${String(targetLocal % 1000).padStart(3, "0")}`);
@@ -139,17 +140,22 @@ async function runCron() {
   const recalWait = targetLocal - 10000 - Date.now();
   if (recalWait > 0) await sleep(recalWait);
   if (targetLocal - Date.now() > 5000) {
-    const again = await calibrateOffset(cred);
+    const again = await calibrateOffset(cred, 5);
     if (again.rtt < 1000) { offset = again.offset; rtt = again.rtt; targetLocal = localNoon.getTime() - offset; }
   }
-  // 预热：目标前 3 秒请求奖品列表只热连接；它的往返含服务端处理时间，
-  // 飙高时拿来算发送时刻会发太早，所以不修正 rtt
-  const prewarmWait = targetLocal - 3000 - Date.now();
-  if (prewarmWait > 0) await sleep(prewarmWait);
-  if (targetLocal - Date.now() > 800) {
-    const warm = await httpGet(`${BASE}/prizeTab?tabId=${TAB_ID}`, authHeaders(cred));
-    if (!warm.error && warm.rtt) {
-      console.log(`[京东卡抢兑] 预热往返 ${warm.rtt}ms（校准往返 ${rtt}ms，不修正）`);
+  // 预热：目标前 2.5s/1.2s 用轻量 getTime 热连接；往返含服务端处理时间，
+  // 飙高时拿来算发送时刻会发太早，所以只记录不修正 rtt
+  for (const ahead of [2500, 1200]) {
+    const w = targetLocal - ahead - Date.now();
+    if (w > 0) await sleep(w);
+    if (targetLocal - Date.now() > 500) {
+      const warm = await httpGet(
+        "https://eventv3.reader.qq.com/activity/webapp/biz/getTime?actid=26051284",
+        authHeaders(cred)
+      );
+      if (!warm.error && warm.rtt) {
+        console.log(`[京东卡抢兑] 预热(-${ahead}ms)往返 ${warm.rtt}ms（校准往返 ${rtt}ms，不修正）`);
+      }
     }
   }
 
@@ -159,7 +165,7 @@ async function runCron() {
   let firstSendAt = 0;
   for (let i = 0; i < 2; i++) {
     let sendAt = targetLocal + arriveMs - Math.round(rtt / 2);
-    if (i === 1) sendAt = Math.max(sendAt, firstSendAt + 1000); // 与第一发间隔至少1秒避限频
+    if (i === 1) sendAt = Math.max(sendAt, firstSendAt + 1200); // 与第一发间隔至少1.2秒避限频
     console.log(`[京东卡抢兑] 第${i + 1}发计划 ${new Date(sendAt).toLocaleTimeString("zh-CN", { hour12: false })}.${String(sendAt % 1000).padStart(3, "0")} 发送（到达约 +${arriveMs}ms）`);
     const wait = sendAt - Date.now();
     if (wait > 0) await sleep(wait);
@@ -171,9 +177,9 @@ async function runCron() {
     console.log(`[京东卡抢兑] ${results[results.length - 1]}`);
     if (last.ok || last.code === -1001) break;
     // 第二发按返回码自适应
-    if (last.code === -1) arriveMs = 1150;       // 未开始：第二发间隔1秒后补
-    else if (last.code === -98) arriveMs = 1200; // 限频：等久一点
-    else arriveMs = 1150;
+    if (last.code === -1) arriveMs = 1300;       // 未开始：第二发间隔1.2秒后补
+    else if (last.code === -98) arriveMs = 1500; // 限频：等久一点
+    else arriveMs = 1300;
   }
   if (last.ok) {
     notify("QQ阅读京东卡抢兑", "抢到了！", `${last.prizeName || "50元京东卡"} 已到账，去活动页我的奖品里查看卡密。`);
@@ -192,7 +198,7 @@ function runStatus() {
     notify("QQ阅读京东卡", "还没有凭证", "打开一次 QQ阅读奖品页（太古大凶池）即可自动保存凭证。");
   } else {
     const ageMin = Math.round((Date.now() - cred.at) / 60000);
-    notify("QQ阅读京东卡", "凭证已保存", `${ageMin} 分钟前刷新。每天 11:59 校准服务器时间，12:00 两发精准抢（v6） id=${PRIZE_ID}。抢前 11:55 打开奖品页刷一次凭证最稳。`);
+    notify("QQ阅读京东卡", "凭证已保存", `${ageMin} 分钟前刷新。每天 11:59 校准服务器时间，12:00 两发精准抢（v7） id=${PRIZE_ID}。抢前 11:55 打开奖品页刷一次凭证最稳。`);
   }
   $done({});
 }
