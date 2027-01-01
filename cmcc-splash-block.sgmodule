@@ -1,5 +1,5 @@
-#!name=个人自用合集 v1.8
-#!desc=v1.8 个人自用去广告规则合集：中国移动、网易严选、杉果、凤凰开屏广告
+#!name=个人自用合集 v1.9
+#!desc=v1.9 个人自用去广告规则合集：中国移动、网易严选、杉果、凤凰开屏广告
 #!category=Muse制造
 
 [Rule]
@@ -18,5 +18,5 @@ hostname = %APPEND% client.app.coc.10086.cn, app.you.163.com, m.you.163.com, api
 
 [Script]
 杉果开屏拦截 = type=http-response,pattern=^https://api\.sonkwo\.cn/store/custom/cube/kind/AppLaunchAd.*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/sonkwo-block.js,script-update-interval=60
-凤凰开屏拦截 = type=http-response,pattern=^https://m\.fhyx\.com/app/api/(openappmessage|messagebody|fetchappsdkmessage).*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/fhyx-block.js,script-update-interval=60
-凤凰开屏拦截2 = type=http-response,pattern=^https://(webapi2|m)\.fhyx\.com/(app/api/appconfig|appConfig/config\.xml).*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/fhyx-block2.js,script-update-interval=60
+凤凰开屏拦截 = type=http-response,pattern=^https://m\.fhyx\.com/app/api/(openappmessage|messagebody|fetchappsdkmessage).*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/fhyx-block3.js,script-update-interval=60
+凤凰开屏拦截2 = type=http-response,pattern=^https://(webapi2|m)\.fhyx\.com/(app/api/appconfig|appConfig/config\.xml).*,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/fhyx-block3.js,script-update-interval=60
