@@ -1,0 +1,12 @@
+#!name=QQ阅读5元京东卡自动抢兑（小号）
+#!desc=八荒灵异池5元京东卡（每日20份）12:00补货自动抢。用小号打开奖品页自动保存登录凭证到手机本地（不外传）；每天11:59校准服务器时间并预热连接，12:00两发精准领取（间隔拉开避限频），成功/失败通知。抢前11:55用小号打开一次奖品页刷凭证，刷完别切大号打开奖品页。需开启MITM并信任证书。抢到或活动结束后停用。
+#!author=MiYi
+#!category=自动抢兑
+
+[Script]
+QQ阅读京东卡凭证小号 = type=http-request, pattern=^https:\/\/eventv3\.reader\.qq\.com\/activity\/webapp\/pkg26051284\/(prizePage|prizeTab), max-size=0, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-jd-draw-alt.js, timeout=10
+QQ阅读5京东卡自动抢小号 = type=cron, cronexp=59 11 * * *, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-jd-draw-alt.js, timeout=120
+QQ阅读抢兑状态小号 = type=generic, script-path=https://raw.githubusercontent.com/yunyum760/surge-auto-panel/main/qqreader-jd-draw-alt.js, timeout=10
+
+[MITM]
+hostname = %APPEND% eventv3.reader.qq.com
